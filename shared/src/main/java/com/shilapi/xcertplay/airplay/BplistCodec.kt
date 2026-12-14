@@ -4,7 +4,7 @@ package com.shilapi.xcertplay.airplay
  * Minimal Apple binary property list (bplist00) codec for the CarPlay control channel.
  *
  * It covers the subset the stack emits and reads: dictionaries, arrays, ASCII and UTF-16
- * strings, raw data, non-negative integers, 32/64-bit reals, and booleans. Dictionary keys are
+ * strings, raw data, non-negative integers up to 128 bits, 32/64-bit reals, and booleans. Dictionary keys are
  * serialized in insertion order, matching the reference implementation this stack targets.
  */
 object BplistCodec {
@@ -75,7 +75,7 @@ object BplistCodec {
                 is Boolean -> nodes[index] = Leaf(byteArrayOf(if (value) 0x09 else 0x08))
                 is java.math.BigInteger -> {
                     require(value.signum() >= 0) { "bplist: negative integers are not supported" }
-                    require(value.bitLength() <= 64) { "bplist: integer exceeds 64 bits" }
+                    require(value.bitLength() <= 128) { "bplist: integer exceeds 128 bits" }
                     nodes[index] = Leaf(encodeUnsignedInt(value))
                 }
                 is Byte, is Short, is Int, is Long -> {
@@ -180,9 +180,9 @@ object BplistCodec {
                 else -> throw IllegalArgumentException("bplist: unsupported primitive 0x0$nibble")
             }
             0x1 -> {
-                require(nibble <= 3) { "bplist: integer wider than 8 bytes" }
+                require(nibble <= 4) { "bplist: integer wider than 16 bytes" }
                 val size = 1 shl nibble
-                readBigEndianLong(bytes, position.toLong(), size)
+                if (size == 16) readInt128(bytes, position.toLong()) else readBigEndianLong(bytes, position.toLong(), size)
             }
             0x2 -> {
                 val size = 1 shl nibble
@@ -277,19 +277,22 @@ object BplistCodec {
 
     private fun encodeUnsignedInt(number: java.math.BigInteger): ByteArray {
         val size = when {
+            number.bitLength() > 64 -> 16
             number.bitLength() > 32 -> 8
             number.bitLength() > 16 -> 4
             number.bitLength() > 8 -> 2
             else -> 1
         }
         val log = when (size) {
+            16 -> 4
             8 -> 3
             4 -> 2
             2 -> 1
             else -> 0
         }
-        val raw = number.toByteArray()
-        return byteArrayOf((0x10 or log).toByte()) + raw.copyOfRange(raw.size - size, raw.size)
+        // toByteArray() is signed: it may carry one leading zero byte, or be shorter than the field.
+        val raw = number.toByteArray().takeLast(size).toByteArray()
+        return byteArrayOf((0x10 or log).toByte()) + ByteArray(size - raw.size) + raw
     }
 
     private fun marker(type: Int, count: Int): ByteArray {
@@ -340,6 +343,21 @@ object BplistCodec {
         if (!limits.dataViews && size <= SMALL_PAYLOAD_BYTES) return
         limits.payload -= size
         require(limits.payload >= 0) { "bplist: shared data is read more often than its size allows" }
+    }
+
+    /**
+     * A 16-byte integer (marker 0x14), as wide format bitfields need. It comes back as a Long when it fits in one,
+     * so callers that read ordinary numbers see no difference; wider values come back as a non-negative BigInteger.
+     */
+    private fun readInt128(bytes: Input, offset: Long): Any {
+        require(offset >= 0 && offset + 16 <= bytes.size) { "bplist: value runs past the data" }
+        val high = readBigEndianLong(bytes, offset, 8)
+        val low = readBigEndianLong(bytes, offset + 8, 8)
+        if (high == 0L && low >= 0) return low
+        val raw = ByteArray(17)
+        writeBigEndian(raw, 1, high, 8)
+        writeBigEndian(raw, 9, low, 8)
+        return java.math.BigInteger(raw)
     }
 
     private fun readBigEndianLong(bytes: Input, offset: Long, size: Int): Long {
