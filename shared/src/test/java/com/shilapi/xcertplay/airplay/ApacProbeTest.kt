@@ -18,7 +18,7 @@ class ApacProbeTest {
 
     private fun music(config: AirPlayConfig, type: Int): Map<*, *> =
         (BplistCodec.decode(BplistCodec.encode(AirPlayInfoPlist.build(config))) as Map<*, *>)["audioFormats"]
-            .let { it as List<*> }.map { it as Map<*, *> }.single { it["type"] == type && it["audioType"] == "media" }
+            .let { it as List<*> }.map { it as Map<*, *> }.single { (it["type"] as Number).toInt() == type && it["audioType"] == "media" }
 
     @Test fun offIsUnchanged() {
         for (type in listOf(102, BufferedAudioStream.STREAM_TYPE)) {

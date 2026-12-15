@@ -2,6 +2,7 @@ package com.shilapi.xcertplay
 
 import android.content.Context
 import com.shilapi.xcertplay.airplay.ApacProbe
+import com.shilapi.xcertplay.host.BuildConfig
 import java.io.File
 
 /** Experimental (Zeekr): how the spatial-audio offer of [ApacProbe] is made; off by default. */
