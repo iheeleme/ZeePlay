@@ -5176,6 +5176,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             markReconnectNeeded()
         }
         // HUD placement is always the stock navigation's for this model (ZeekrHudPreset); no manual sliders.
+        com.shilapi.xcertplay.media.ZeekrHfpMic.load(this)
+        toggle(card, getString(R.string.settings_zeekr_hfp_mic), getString(R.string.settings_zeekr_hfp_mic_description),
+            com.shilapi.xcertplay.media.ZeekrHfpMic.enabled) {
+            com.shilapi.xcertplay.media.ZeekrHfpMic.set(this, it)
+        }
         if (Build.VERSION.SDK_INT >= 32) {
             card.addView(choiceNote(getString(R.string.settings_zeekr_channel_test_description)))
             val idle = getString(R.string.settings_zeekr_channel_test)

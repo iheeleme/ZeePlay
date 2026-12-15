@@ -89,6 +89,9 @@ internal class MicrophoneUplink(
     private var captureSourceChanged = false
     /** The call left VOICE_COMMUNICATION because it recorded too slowly or silently; see [leaveRejectedRecognitionSource]. */
     private var communicationCaptureFailed = false
+    /** Zeekr: the input bus [ZeekrHfpMic] chose for this call; null records from the platform default. */
+    private var hfpInput: android.media.AudioDeviceInfo? = null
+    @Volatile private var hfpHeld = false
 
     fun start(): Boolean {
         if (!running.compareAndSet(false, true)) return true
@@ -127,6 +130,10 @@ internal class MicrophoneUplink(
             else -> MediaRecorder.AudioSource.MIC
         }
         stats.useSource(source)
+        if (config.audioType == TELEPHONY && ZeekrHfpMic.enabled && !hfpHeld) {
+            hfpHeld = true
+            hfpInput = ZeekrHfpMic.begin(audioManager) { runCatching { onDiagnostic(it) } }
+        }
         val nextEncoder = if (config.codec == AudioCodecKind.OPUS) {
             opusEncoderFactory(config.bitrate ?: 48_000)
         } else {
@@ -229,6 +236,10 @@ internal class MicrophoneUplink(
             stats.failure(MicrophoneFailureStage.RECORDER_INITIALIZATION, code = recorder.state)
             runCatching { recorder.release() }
             return null
+        }
+        hfpInput?.let { input ->
+            val accepted = runCatching { recorder.setPreferredDevice(input) }.getOrDefault(false)
+            runCatching { onDiagnostic("HFP mic: preferred ${input.address} accepted=$accepted routed=${recorder.routedDeviceType()}") }
         }
         return if (factor == 1) recorder else UpsamplingRecorder(recorder, factor, config.channels)
     }
@@ -810,6 +821,10 @@ internal class MicrophoneUplink(
     @Synchronized
     private fun release() {
         running.set(false)
+        if (hfpHeld) {
+            hfpHeld = false
+            ZeekrHfpMic.end(audioManager) { runCatching { onDiagnostic(it) } }
+        }
         val currentEffects = effects
         effects = emptyList()
         currentEffects.forEach(::releaseEffect)
@@ -910,6 +925,9 @@ internal interface MicrophoneRecorder {
     /** The routed input device's type, or null when the platform cannot tell. */
     fun routedDeviceType(): Int?
 
+    /** Like [AudioRecord.setPreferredDevice]; recorders that cannot choose ignore it. */
+    fun setPreferredDevice(device: android.media.AudioDeviceInfo): Boolean = false
+
     /** Like [AudioRecord.startRecording], a refusal shows only in [recordingState]. */
     fun startRecording()
     fun stop()
@@ -950,6 +968,8 @@ private class PlatformMicrophoneRecorder(private val record: AudioRecord) : Micr
     override val audioSessionId: Int get() = record.audioSessionId
 
     override fun routedDeviceType(): Int? = runCatching { record.routedDevice?.type }.getOrNull()
+
+    override fun setPreferredDevice(device: android.media.AudioDeviceInfo): Boolean = record.setPreferredDevice(device)
 
     override fun startRecording() = record.startRecording()
 

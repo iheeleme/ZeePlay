@@ -1050,6 +1050,8 @@
     <string name="settings_zeekr_channel_test">Тест каналів динаміків (7.1.4, експеримент)</string>
     <string name="settings_zeekr_channel_test_description">По черзі грає короткий тон у кожному з 12 каналів медіавиходу, щоб перевірити, чи відтворює машина багатоканальний звук із застосунку. Спочатку зменште гучність. Натисніть ще раз, щоб зупинити.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Канал %1$d/%2$d: %3$s · натисніть, щоб зупинити</string>
+    <string name="settings_zeekr_hfp_mic">Мікрофон як у штатного BT-телефона (експеримент)</string>
+    <string name="settings_zeekr_hfp_mic_description">Під час дзвінка через CarPlay вмикає голосовий тракт штатного Bluetooth-телефона (власне придушення луни й шуму машини з кількох мікрофонів) і записує з голосового входу машини, якщо він є. Якщо співрозмовник вас не чує або зникає звук дзвінка, вимкніть. Діє з наступного дзвінка.</string>
     <string name="settings_zeekr_hud_content_description">На HUD мапа CarPlay (малює iPhone) лише під час ведення маршрутом, у вікні мапи штатної навігації; стрілку й відстань до маневру автомобіль малює сам за даними ZeePlay. У режимі AR-HUD мапа переходить у вікно AR.</string>
     <string name="settings_zeekr_cluster_map_description">Показує карту CarPlay з iPhone на панелі приладів.</string>
     <string name="settings_fit_screen_shape">Обходити виріз і заокруглені кути</string>
