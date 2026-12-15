@@ -1149,6 +1149,9 @@
     <string name="settings_zeekr_hud_description">Show the next turn — maneuver, distance and road — on the instrument cluster and the windshield head-up display while navigating.</string>
     <string name="settings_zeekr_hud_roads_only">HUD map: roads only</string>
     <string name="settings_zeekr_hud_roads_only_description">Like the stock HUD: the dark map background is dropped to black, which the projector does not light, so only roads, labels and the route show. Applied at the next connection.</string>
+    <string name="settings_zeekr_channel_test">Speaker channel test (7.1.4, experimental)</string>
+    <string name="settings_zeekr_channel_test_description">Plays a short tone in each of the 12 channels of the media output in turn, to hear whether the car plays multichannel sound from an app. Turn the volume down first. Tap again to stop.</string>
+    <string name="settings_zeekr_channel_test_playing" formatted="true">Channel %1$d/%2$d: %3$s · tap to stop</string>
     <string name="settings_zeekr_interaction">Vehicle integration</string>
     <string name="settings_zeekr_media">Zeekr media center</string>
     <string name="settings_zeekr_media_description">Songs, artwork and progress on the car display. Applies at the next connection.</string>

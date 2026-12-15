@@ -5176,6 +5176,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             markReconnectNeeded()
         }
         // HUD placement is always the stock navigation's for this model (ZeekrHudPreset); no manual sliders.
+        if (Build.VERSION.SDK_INT >= 32) {
+            card.addView(choiceNote(getString(R.string.settings_zeekr_channel_test_description)))
+            val idle = getString(R.string.settings_zeekr_channel_test)
+            lateinit var test: android.widget.TextView
+            test = actionButton(idle, false) {
+                if (ZeekrChannelTest.isRunning) ZeekrChannelTest.stop() else ZeekrChannelTest.start { channel ->
+                    test.text = if (channel < 0) idle else getString(R.string.settings_zeekr_channel_test_playing,
+                        channel + 1, ZeekrChannelTest.CHANNELS.size, ZeekrChannelTest.CHANNELS[channel])
+                }
+            }
+            card.addView(test, settingsButtonLayout())
+        }
     }
 
     private fun nativeVehicleDataSettings(card: LinearLayout) {
