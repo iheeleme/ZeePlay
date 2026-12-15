@@ -657,7 +657,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             initialNight = darkMode,
             onNightChanged = { night ->
                 darkMode = night
-                ZeekrHudHost.carPlayNight = night
+                ZeekrHudHost.onCarPlayNight(night)
                 if (hostAppearanceResumed) AppAppearanceRuntime.publishHost(this, night)
                 refreshAppAppearance()
                 paintWaitingScreen()

@@ -300,6 +300,16 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
 
         /** ZeePlay's current CarPlay appearance (CarPlayHostActivity's night mode), for the HUD screens. */
         @Volatile @JvmStatic var carPlayNight: Boolean = true
+
+        /**
+         * Set the HUD screens' appearance now, before the phone-wide setNightMode goes out: that message re-sends
+         * the HUD appearance right after it, and between ticks it would otherwise re-send the old one (a flash).
+         */
+        @JvmStatic fun onCarPlayNight(night: Boolean) {
+            carPlayNight = night
+            val host = live ?: return
+            CarPlayNavigationState.setHudNightMode(if (ZeekrHudSettings.followTheme(host.activity)) night else true)
+        }
         private val NIGHT_RESEND_MS = longArrayOf(1_500L, 4_000L)
         private const val TAG = "Zeekr-HUD"
         private val ALL_HUD_STREAM_TYPES =
