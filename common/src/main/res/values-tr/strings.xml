@@ -1123,10 +1123,10 @@
     <string name="settings_zeekr_hud_dark_description">The windshield map follows the theme ZeePlay gives CarPlay: light, dark, or automatic from the car (dark in a tunnel, light again outside). Off: the HUD map is always dark, so only the roads, arrow and text light up. Applies at once.</string>
     <string name="settings_zeekr_hud_roads_only">HUD map: roads only</string>
     <string name="settings_zeekr_hud_roads_only_description">Like the stock HUD: the dark map background is dropped to black, which the projector does not light, so only roads, labels and the route show. Applied at the next connection.</string>
-    <string name="settings_zeekr_channel_test">Speaker channel test (7.1.4, experimental)</string>
+    <string name="settings_zeekr_channel_test">Speaker channel test 7.1.4 (deneysel)</string>
     <string name="settings_zeekr_channel_test_description">Plays a short tone in each of the 12 channels of the media output in turn, to hear whether the car plays multichannel sound from an app. Turn the volume down first. Tap again to stop.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Channel %1$d/%2$d: %3$s · tap to stop</string>
-    <string name="settings_zeekr_hfp_mic">Microphone like the car\'s Bluetooth phone (experimental)</string>
+    <string name="settings_zeekr_hfp_mic">Microphone like the car\'s Bluetooth phone (deneysel)</string>
     <string name="settings_zeekr_hfp_mic_description">During a CarPlay call, switches on the car\'s Bluetooth-phone voice path (its own echo and noise processing over several microphones) and records from the car\'s voice input when it lists one. If the other side hears nothing or the call sound breaks, turn this off. Applies from the next call.</string>
     <string name="settings_zeekr_hud_content_description">The HUD shows the CarPlay map (drawn by the iPhone) only while CarPlay is guiding, in the stock navigation\'s map window; the car draws its own turn arrow and distance from ZeePlay\'s guidance. In AR-HUD mode the map moves to the AR window.</string>
     <string name="settings_zeekr_cluster_map_description">Shows the iPhone\'s CarPlay map on the instrument-cluster display.</string>

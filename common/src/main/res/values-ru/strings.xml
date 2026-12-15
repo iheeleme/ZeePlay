@@ -1035,10 +1035,10 @@
     <string name="settings_zeekr_hud_dark_description">Карта на лобовом следует теме, которую ZeePlay задаёт CarPlay: светлая, тёмная или автоматически от машины (в тоннеле тёмная, на выезде снова светлая). Выключено: карта HUD всегда тёмная, светятся только дороги, стрелка и текст. Применяется сразу.</string>
     <string name="settings_zeekr_hud_roads_only">Карта на HUD: только дороги</string>
     <string name="settings_zeekr_hud_roads_only_description">Как у штатного HUD: тёмная подложка карты убирается в чёрный, который проектор не светит, остаются только дороги, подписи и маршрут. Применяется при следующем подключении.</string>
-    <string name="settings_zeekr_channel_test">Тест каналов динамиков (7.1.4, эксперимент)</string>
+    <string name="settings_zeekr_channel_test">Тест каналов динамиков 7.1.4 (экспериментально)</string>
     <string name="settings_zeekr_channel_test_description">По очереди играет короткий тон в каждом из 12 каналов медиавыхода, чтобы проверить, воспроизводит ли машина многоканальный звук из приложения. Сначала убавьте громкость. Нажмите ещё раз, чтобы остановить.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Канал %1$d/%2$d: %3$s · нажмите, чтобы остановить</string>
-    <string name="settings_zeekr_hfp_mic">Микрофон как у штатного BT-телефона (эксперимент)</string>
+    <string name="settings_zeekr_hfp_mic">Микрофон как у штатного BT-телефона (экспериментально)</string>
     <string name="settings_zeekr_hfp_mic_description">Во время звонка через CarPlay включает голосовой тракт штатного Bluetooth-телефона (собственное подавление эха и шума машины по нескольким микрофонам) и записывает со входа голоса машины, если он есть. Если собеседник вас не слышит или пропадает звук звонка, выключите. Действует со следующего звонка.</string>
     <string name="settings_zeekr_hud_content_description">На HUD карта CarPlay (рисует iPhone) только во время ведения по маршруту, в окне карты штатной навигации; стрелку и расстояние до манёвра машина рисует сама по данным ZeePlay. В режиме AR-HUD карта переходит в окно AR.</string>
     <string name="settings_zeekr_cluster_map_description">Показывает карту CarPlay с iPhone на приборной панели.</string>
