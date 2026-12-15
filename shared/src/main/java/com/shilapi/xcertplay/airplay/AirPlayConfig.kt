@@ -134,6 +134,8 @@ data class AirPlayConfig(
      * display entries carry no appearance fields, as in 0.2.15.
      */
     val declareAutomaticAppearance: Boolean = true,
+    /** Experimental (Zeekr): offer spatial audio to the iPhone, see [ApacProbe]; [ApacProbe.OFF] by default. */
+    val apacOffer: Int = ApacProbe.OFF,
 )
 
 /** The offer, SETUP and controls must all honor the user's audio-output setting. */

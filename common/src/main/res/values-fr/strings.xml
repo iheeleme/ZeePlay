@@ -1143,6 +1143,11 @@
     <string name="settings_zeekr_channel_test_playing" formatted="true">Channel %1$d/%2$d: %3$s · tap to stop</string>
     <string name="settings_zeekr_hfp_mic">Microphone like the car\'s Bluetooth phone (expérimental)</string>
     <string name="settings_zeekr_hfp_mic_description">During a CarPlay call, switches on the car\'s Bluetooth-phone voice path (its own echo and noise processing over several microphones) and records from the car\'s voice input when it lists one. If the other side hears nothing or the call sound breaks, turn this off. Applies from the next call.</string>
+    <string name="settings_zeekr_apac_offer">Spatial audio offer to the iPhone (expérimental)</string>
+    <string name="settings_zeekr_apac_offer_off">Off</string>
+    <string name="settings_zeekr_apac_offer_mask">Formats 65, 66 as a wide bitmask</string>
+    <string name="settings_zeekr_apac_offer_list">Formats 65, 66 as an index list</string>
+    <string name="settings_zeekr_apac_offer_description">Offers Dolby Atmos / spatial audio (APAC) for music in one of two candidate forms and logs what the iPhone answers. Nothing is decoded: a stream the iPhone opens in that format is saved to a file and stays silent, so music may be quiet until this is off. Reconnects the session.</string>
     <string name="settings_zeekr_hud_content_description">The HUD shows the CarPlay map (drawn by the iPhone) only while CarPlay is guiding, in the stock navigation\'s map window; the car draws its own turn arrow and distance from ZeePlay\'s guidance. In AR-HUD mode the map moves to the AR window.</string>
     <string name="settings_zeekr_cluster_map_description">Shows the iPhone\'s CarPlay map on the instrument-cluster display.</string>
     <string name="settings_zeekr_cluster_stock">Carte du combiné comme la navigation d’origine</string>

@@ -1040,6 +1040,11 @@
     <string name="settings_zeekr_channel_test_playing" formatted="true">Канал %1$d/%2$d: %3$s · нажмите, чтобы остановить</string>
     <string name="settings_zeekr_hfp_mic">Микрофон как у штатного BT-телефона (экспериментально)</string>
     <string name="settings_zeekr_hfp_mic_description">Во время звонка через CarPlay включает голосовой тракт штатного Bluetooth-телефона (собственное подавление эха и шума машины по нескольким микрофонам) и записывает со входа голоса машины, если он есть. Если собеседник вас не слышит или пропадает звук звонка, выключите. Действует со следующего звонка.</string>
+    <string name="settings_zeekr_apac_offer">Предложение пространственного звука iPhone (экспериментально)</string>
+    <string name="settings_zeekr_apac_offer_off">Выкл.</string>
+    <string name="settings_zeekr_apac_offer_mask">Форматы 65, 66 широкой битовой маской</string>
+    <string name="settings_zeekr_apac_offer_list">Форматы 65, 66 списком индексов</string>
+    <string name="settings_zeekr_apac_offer_description">Предлагает iPhone Dolby Atmos / пространственный звук (APAC) для музыки в одной из двух возможных форм и записывает в лог его ответ. Ничего не декодируется: поток в этом формате сохраняется в файл и не звучит, поэтому музыка может молчать, пока режим включён. Сессия переподключится.</string>
     <string name="settings_zeekr_hud_content_description">На HUD карта CarPlay (рисует iPhone) только во время ведения по маршруту, в окне карты штатной навигации; стрелку и расстояние до манёвра машина рисует сама по данным ZeePlay. В режиме AR-HUD карта переходит в окно AR.</string>
     <string name="settings_zeekr_cluster_map_description">Показывает карту CarPlay с iPhone на приборной панели.</string>
     <string name="settings_fit_screen_shape">Обходить вырез и скруглённые углы</string>

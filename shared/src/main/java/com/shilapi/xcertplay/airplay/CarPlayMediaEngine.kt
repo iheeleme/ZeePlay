@@ -72,6 +72,8 @@ class CarPlayMediaEngine(
     private val sink: MediaSink,
     private val microphoneEnabled: Boolean = false,
     private val audioCaptureDirectory: File? = null,
+    /** Experimental: where a stream the iPhone opened in a spatial format is captured; see [ApacProbe]. */
+    private val apacCaptureDirectory: File? = null,
 ) : AirPlayMediaHandler {
     internal data class StreamKey(
         val session: AirPlaySession,
@@ -225,6 +227,13 @@ class CarPlayMediaEngine(
         sink.onAudioStopped(streamId)
 
         val key = outputKey(session, stream) ?: return null
+        val rawFormat = stream["audioFormat"]
+        if (apacCaptureDirectory != null && type == STREAM_TYPE_MAIN_HIGH_AUDIO) {
+            session.logDebug(ApacProbe.setupLine(type, stream))
+        }
+        // A format this receiver cannot decode (wider than 64 bits): capture the stream, play nothing.
+        val apacOnly = ApacProbe.isWide(rawFormat)
+        if (apacOnly) session.logDebug("APAC probe: type=$type chose ${ApacProbe.hex(rawFormat)}; captured, not played")
         val format = AudioStreamCodec.fromFormatBits(
             (stream["audioFormat"] as? Number)?.toLong() ?: 0L,
             type,
@@ -252,7 +261,10 @@ class CarPlayMediaEngine(
             )
         }
 
-        val capture = audioCaptureDirectory?.let { AudioPacketCapture(it, type) }
+        val capture = (if (apacOnly) apacCaptureDirectory ?: audioCaptureDirectory else audioCaptureDirectory)
+            ?.let { AudioPacketCapture(it, type) }
+        if (apacOnly && capture != null) session.logDebug("APAC probe: capturing to ${capture.file.name}")
+        var apacPackets = 0
         if (capture != null) audioCaptures[streamKey] = capture
         val clockProbe = RtpClockProbe()
         val microphoneStart = microphone?.let { config -> MicrophoneStart { sink.onMicrophoneStarted(streamId, config) } }
@@ -260,6 +272,7 @@ class CarPlayMediaEngine(
         val (dataPort, controlPort) = audio.listen(
             object : AudioStream.Listener {
                 override fun onStarted(firstSample: Int) {
+                    if (apacOnly) return
                     meta.firstSample = firstSample
                     meta.originNs = System.nanoTime()
                     sink.onAudioStarted(streamId, format, firstSample)
@@ -267,6 +280,11 @@ class CarPlayMediaEngine(
                 }
 
                 override fun onRtp(rtp: ByteArray, sample: Int) {
+                    if (apacOnly) {
+                        if (apacPackets < ApacProbe.LOGGED_PACKETS) session.logDebug(ApacProbe.packetLine(type, ++apacPackets, rtp))
+                        session.noteAudioReceived()
+                        return
+                    }
                     meta.position.observeRtp(sample)
                     clockProbe.observe(sample, System.nanoTime())?.let { hz ->
                         session.logDebug(
@@ -326,9 +344,13 @@ class CarPlayMediaEngine(
             Log.w(TAG, "buffered audio SETUP without a 32-byte shk; declined")
             return null
         }
+        if (apacCaptureDirectory != null) session.logDebug(ApacProbe.setupLine(type, stream))
         val format = AudioStreamCodec.fromFormatBits((stream["audioFormat"] as? Number)?.toLong() ?: 0L, type, "media")
-        if (format.codec != AudioCodecKind.AAC_LC) {
+        if (format.codec != AudioCodecKind.AAC_LC || ApacProbe.isWide(stream["audioFormat"])) {
             Log.w(TAG, "buffered audio format ${stream["audioFormat"]} is not AAC-LC; declined")
+            if (apacCaptureDirectory != null) {
+                session.logDebug("APAC probe: buffered stream chose ${ApacProbe.hex(stream["audioFormat"])}; declined (not AAC-LC)")
+            }
             return null
         }
         if (stream["ct"]?.let { it !is Number || it.toInt() != 4 } == true ||

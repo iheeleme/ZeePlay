@@ -103,7 +103,7 @@ object AirPlayInfoPlist {
         if (!config.disableAudioOutput) {
             info["audioLatencies"] = audioLatencies()
             info["audioFormats"] = audioFormats(config.entertainmentSampleRate, config.microphone, config.mainBufferedAudio, config.microphoneOpus,
-                config.speechWithout8And16Khz, config.callAtCallRate)
+                config.speechWithout8And16Khz, config.callAtCallRate, config.apacOffer)
         }
         info["extendedFeatures"] = listOf("vocoderInfo", "enhancedRequestCarUI")
         info["displays"] = displays
@@ -178,6 +178,7 @@ object AirPlayInfoPlist {
         microphoneOpus: Boolean = true,
         speechWithout8And16Khz: Boolean = false,
         callAtCallRate: Boolean = false,
+        apacOffer: Int = ApacProbe.OFF,
     ): List<Map<String, Any?>> {
         fun format(type: Int, audioType: String, outputFormats: Int, inputFormats: Int? = null): Map<String, Any?> {
             val entry = linkedMapOf<String, Any?>(
@@ -186,6 +187,17 @@ object AirPlayInfoPlist {
                 "audioOutputFormats" to outputFormats,
             )
             if (inputFormats != null) entry["audioInputFormats"] = inputFormats
+            return entry
+        }
+        // Experimental: the music streams also offer spatial audio, in the form ApacProbe's mode names.
+        fun music(type: Int, outputFormats: Int): Map<String, Any?> {
+            if (apacOffer == ApacProbe.OFF) return format(type, "media", outputFormats)
+            val entry = linkedMapOf<String, Any?>(
+                "type" to type,
+                "audioType" to "media",
+                "audioOutputFormats" to ApacProbe.outputFormats(outputFormats, apacOffer),
+            )
+            if (apacOffer == ApacProbe.INDEX_LIST) entry[ApacProbe.EXTENDED_KEY] = ApacProbe.indexList(outputFormats)
             return entry
         }
 
@@ -216,10 +228,10 @@ object AirPlayInfoPlist {
             format(100, "telephony", telephonyOutput, telephonyInput),
             format(100, "speechRecognition", pcmMono or opus, wirelessInput),
             format(101, "default", speech or opus),
-            format(102, "media", aacLc),
+            music(102, aacLc),
         ) + if (mainBuffered) {
             // The buffered music stream; the iPhone (iOS 27) opened it only with AAC-LC, not PCM or ALAC.
-            listOf(format(BufferedAudioStream.STREAM_TYPE, "media", aacLc))
+            listOf(music(BufferedAudioStream.STREAM_TYPE, aacLc))
         } else emptyList()
     }
 
