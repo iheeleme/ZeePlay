@@ -230,7 +230,24 @@ internal class ClusterMapPresentation(
                 })
             }
         }
+        // Outside the outer edge the stock mask is solid black.
+        fun solid(l: Int, t: Int, r: Int, b: Int): View? {
+            if (r - l <= 0 || b - t <= 0) return null
+            return View(context).apply {
+                setBackgroundColor(black)
+                root.addView(this, FrameLayout.LayoutParams(r - l, b - t, Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = l; topMargin = t
+                })
+            }
+        }
+        // Larger than any cluster panel; the root clips it, and it does not depend on the root being laid out yet.
+        val panelWidth = 8192
+        val panelHeight = 8192
         fadeViews = listOfNotNull(
+            solid(0, 0, outer[0], panelHeight),
+            solid(outer[2], 0, panelWidth, panelHeight),
+            solid(outer[0], 0, outer[2], outer[1]),
+            solid(outer[0], outer[3], outer[2], panelHeight),
             band(outer[0], outer[1], inner[0], outer[3], android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT),
             band(inner[2], outer[1], outer[2], outer[3], android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT),
             band(inner[0], outer[1], inner[2], inner[1], android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM),
