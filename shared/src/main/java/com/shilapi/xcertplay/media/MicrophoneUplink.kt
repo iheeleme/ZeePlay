@@ -253,6 +253,8 @@ internal class MicrophoneUplink(
     }
 
     private fun createEchoCanceller(): CallEchoCanceller? {
+        // Zeekr's Bluetooth-phone voice path has cancelled the echo already.
+        if (hfpInput != null) return null
         val reference = echoReference ?: return null
         if (config.channels != 1 || config.sampleRate != reference.sampleRate) {
             effectDecision("echo canceller skipped rate=${config.sampleRate} channels=${config.channels}")
@@ -262,6 +264,15 @@ internal class MicrophoneUplink(
     }
 
     private fun voiceEffects(sessionId: Int): List<AudioEffect> {
+        if (hfpInput != null) {
+            // The car's voice uplink bus is already processed (echo, noise); a second AEC and NS on it made the
+            // voice sound hollow, so the platform effects that VOICE_COMMUNICATION may enable are turned off.
+            effectDecision("effects off: the car's Bluetooth-phone voice path processes the voice")
+            return listOfNotNull(
+                configuredEffect("AEC", false) { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(sessionId) else null },
+                configuredEffect("NS", false) { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(sessionId) else null },
+            )
+        }
         if (carPhoneState()) {
             // In the car's phone audio state its own processing handles echo and noise, and was only measured
             // with the platform effects off.
