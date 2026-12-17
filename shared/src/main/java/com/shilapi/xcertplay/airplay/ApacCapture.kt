@@ -29,7 +29,8 @@ internal class ApacCapture(directory: File?, private val log: (String) -> Unit) 
         file = dir?.let { File(it, "apac-103-${System.currentTimeMillis()}.bin") }
         output = file?.let { runCatching { DataOutputStream(FileOutputStream(it).buffered()) }.getOrNull() }
         output?.write("XCAPAC01".toByteArray(Charsets.US_ASCII))
-        log("APAC probe: buffered APAC accepted, capture ${file?.name ?: "unavailable"}; not played")
+        log("APAC probe: buffered APAC accepted, capture ${file?.name ?: "unavailable"}; not played; " +
+            "decoder library ${if (com.shilapi.xcertplay.media.ApacDecoder.available) "loaded" else "absent"}")
     }
 
     @Synchronized
