@@ -126,9 +126,10 @@ data class ZeekrClusterPreset(
             // dim_map_mask_navi_theme_s8295: clear from x 845 to 1715 over the full height; centre 0.5 / 0.65.
             centerWindow = intArrayOf(845, 0, 1715, 536),
             sideFade = Fade(intArrayOf(1784, 125, 2245, 465), intArrayOf(1858, 198, 2174, 392)),
-            // The centre mask's edges are long linear ramps, black at x 464 / 2095 and clear at 847 / 1712, over the
-            // full height (dim_map_mask_navi_theme_s8295, measured on V1230).
-            centerFade = Fade(intArrayOf(464, 0, 2095, 536), intArrayOf(847, 0, 1712, 536)))
+            // The stock navi-theme mask (dim_map_mask_navi_theme_s8295, V1230) ramps from black at x 464 / 2095 to
+            // clear at 847 / 1712, but the cluster shows the centre map only inside 845..1715, so that ramp is
+            // hidden. A 160 px ramp inside the window's edges, as the car showed it (photos 17.12).
+            centerFade = Fade(intArrayOf(845, 0, 1715, 536), intArrayOf(1005, 0, 1555, 536)))
 
         /** 1920 x 720 cluster: EF4SCarParamImpl (EF models). Mask dim_map_mask_*_ef4s; centre 0.83645 / 0.601. */
         val EF = ZeekrClusterPreset("EF", 1920, 720, 1408, 233, 1803, 467, 0.83645, 0.601,

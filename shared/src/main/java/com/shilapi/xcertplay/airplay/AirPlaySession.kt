@@ -351,6 +351,25 @@ class AirPlaySession(
         )
         if (sent) state.nightSent = night
         debugLog("airplay HUD $screen nightMode=$night sent=$sent")
+        if (sent) keepMainAppearance(night)
+    }
+
+    /** The main screen's appearance as last sent phone-wide; see [keepMainAppearance]. */
+    @Volatile private var mainNightSent: Boolean? = null
+
+    /**
+     * A per-display setNightMode for the cluster or a HUD screen sometimes re-themed the main CarPlay screen too
+     * (Zeekr, iOS 27: the cluster's night turned the light main screen dark until the next phone-wide change).
+     * After one that differs from the main screen, the main screen's own appearance is sent for its display.
+     */
+    private fun keepMainAppearance(otherNight: Boolean) {
+        val main = mainNightSent ?: return
+        if (main == otherNight || closed.get()) return
+        val sent = sendCommand(
+            linkedMapOf("type" to "setNightMode",
+                "params" to linkedMapOf("nightMode" to main, "displayUUID" to AirPlayInfoPlist.MAIN_UUID)),
+        )
+        debugLog("airplay main nightMode=$main sent=$sent (kept after a per-display change)")
     }
 
     private fun startHudScreen(screen: HudScreen) {
@@ -592,6 +611,7 @@ class AirPlaySession(
         )
         clusterNightSent = if (sent) night else null
         debugLog("airplay cluster nightMode=$night sent=$sent")
+        if (sent) keepMainAppearance(night)
     }
 
     fun setNightMode(night: Boolean): Boolean = synchronized(eventWriteLock) {
@@ -606,6 +626,7 @@ class AirPlaySession(
         )
         if (sent) {
             pendingNightMode = null
+            mainNightSent = night
             // A phone-wide setNightMode also re-themes the cluster; put its own appearance back.
             clusterNightSent = null
             sendClusterNightMode()
@@ -619,6 +640,9 @@ class AirPlaySession(
                     )
                     state.nightSent = if (hudSent) night else null
                     debugLog("airplay HUD $screen nightMode=$night sent=$hudSent (after global)")
+                }
+                if (hudScreens.values.any { it.active && it.uiShown }) {
+                    CarPlayNavigationState.hudNightMode?.let(::keepMainAppearance)
                 }
             }
         }
