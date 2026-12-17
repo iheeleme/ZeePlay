@@ -1,0 +1,22 @@
+[package]
+name = "apac-jni"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "ZeePlay (experimental, Zeekr): JNI bridge to the independent APAC decoder apac-core (mapac)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# mapac's decoding core (MIT AND Apache-2.0); CAC on, BWE2 off as in mapac's own builds.
+apac-core = { version = "=0.4.0", features = ["cac"] }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

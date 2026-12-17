@@ -8,3 +8,6 @@
 -keep class com.shilapi.xcertplay.transport.IphoneUsbGrantTool {
     public static void main(java.lang.String[]);
 }
+
+# Experimental APAC decoder (native/apac-jni): JNI binds these names.
+-keep class com.shilapi.xcertplay.media.ApacDecoder { native <methods>; }
