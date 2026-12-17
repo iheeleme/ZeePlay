@@ -42,6 +42,13 @@ class ApacDecoder private constructor(private var handle: Long) : Closeable {
             return if (handle == 0L) null else ApacDecoder(handle)
         }
 
+        /** Candidate (offset, length, channels) of a magic cookie inside [data], from the first [maxOffset] bytes. */
+        fun findCookies(data: ByteArray, maxOffset: Int): List<Triple<Int, Int, Int>> {
+            if (!available) return emptyList()
+            val flat = runCatching { nativeFindCookies(data, maxOffset) }.getOrDefault(IntArray(0))
+            return (0 until flat.size / 3).map { Triple(flat[it * 3], flat[it * 3 + 1], flat[it * 3 + 2]) }
+        }
+
         fun lastError(): String = if (available) runCatching { nativeLastError() }.getOrDefault("") else "library not built"
 
         @JvmStatic private external fun nativeOpen(cookie: ByteArray): Long
@@ -49,5 +56,6 @@ class ApacDecoder private constructor(private var handle: Long) : Closeable {
         @JvmStatic private external fun nativeDecode(handle: Long, packet: ByteArray, out: FloatArray): Int
         @JvmStatic private external fun nativeClose(handle: Long)
         @JvmStatic private external fun nativeLastError(): String
+        @JvmStatic private external fun nativeFindCookies(data: ByteArray, maxOffset: Int): IntArray
     }
 }

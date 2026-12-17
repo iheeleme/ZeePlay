@@ -31,6 +31,8 @@ internal class BufferedAudioStream(
     private val expectedPeer: InetAddress = InetAddress.getLoopbackAddress(),
     /** Experimental: sees every received frame body and what it opened to (null when it did not). */
     private val probe: ((ByteArray, Frame?) -> Unit)? = null,
+    /** Experimental: runs once when the stream closes (the APAC probe's capture and player). */
+    private val onClose: (() -> Unit)? = null,
 ) : Closeable {
     internal class Frame(val sequence: Int, val timestamp: Long, val rtp: ByteArray)
 
@@ -388,7 +390,7 @@ internal class BufferedAudioStream(
     }
 
     override fun close() {
-        closed.set(true)
+        if (!closed.getAndSet(true)) onClose?.let { runCatching { it() } }
         runCatching { server.close() }
         synchronized(lock) {
             // A second external closer must wait for the first one's sink cleanup, rather

@@ -1,0 +1,182 @@
+package com.shilapi.xcertplay.media
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Build
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.max
+
+/**
+ * Experimental (Zeekr): plays a buffered APAC stream with [ApacDecoder], finding what it needs on the way.
+ *
+ * The stream's framing (packetFormatAPAP) and where its magic cookie travels are not known yet, so the player
+ * looks for both and reports every step: a cookie inside the first payloads ([ApacDecoder.findCookies]), then the
+ * offset inside each payload where a packet decodes. Decoding and output run on their own thread; packets come in
+ * at the buffered stream's pace. PCM goes out as a Float32 AudioTrack in the stream's channel count (5.1, 5.1.2,
+ * 7.1, 7.1.4), in the stream's own channel order (the mapping to Android's is checked with the channel test).
+ */
+class ApacPlayer(private val log: (String) -> Unit) {
+    private val queue = LinkedBlockingQueue<ByteArray>(QUEUE_LIMIT)
+    @Volatile private var running = true
+    private var decoder: ApacDecoder? = null
+    private var payloadOffset = 0
+    private var track: AudioTrack? = null
+    private var out = FloatArray(0)
+    private var searched = 0
+    private var decoded = 0
+    private var failed = 0
+    private var dropped = 0
+    private var failedInRow = 0
+    private var peaks = DoubleArray(0)
+
+    /** One payload (the RTP payload of a buffered frame); dropped when the player falls behind. */
+    fun offer(payload: ByteArray) {
+        if (!queue.offer(payload)) dropped++
+    }
+
+    fun pause() = runCatching { track?.pause(); track?.flush() }
+
+    fun stop() {
+        running = false
+        thread.interrupt()
+    }
+
+    private fun run() {
+        try {
+            if (!ApacDecoder.available) {
+                log("APAC player: decoder library absent (build with -Papac=true)")
+                return
+            }
+            while (running) {
+                val payload = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                if (decoder == null) findDecoder(payload) else play(payload)
+            }
+        } catch (_: InterruptedException) {
+        } catch (error: Throwable) {
+            log("APAC player: stopped (${error.javaClass.simpleName} ${error.message?.take(80)})")
+        } finally {
+            summary()
+            runCatching { track?.release() }
+            decoder?.close()
+        }
+    }
+
+    /** Cookies found so far: the bytes, the payload they came in and what followed them there. */
+    private class Candidate(val cookie: ByteArray, val payloadIndex: Int, val rest: ByteArray)
+    private val candidates = ArrayList<Candidate>()
+
+    /**
+     * Look for a cookie in each new payload, then try every cookie found so far on what follows it: the rest of its
+     * own payload and each later payload, at each small offset, until a packet decodes.
+     */
+    private fun findDecoder(payload: ByteArray) {
+        if (searched >= SEARCH_PAYLOADS) return
+        searched++
+        for ((offset, length, channels) in ApacDecoder.findCookies(payload, COOKIE_MAX_OFFSET)) {
+            if (candidates.size >= MAX_CANDIDATES) break
+            candidates.add(Candidate(payload.copyOfRange(offset, offset + length), searched, payload.copyOfRange(offset + length, payload.size)))
+            log("APAC player: cookie candidate in payload #$searched at $offset, $length bytes, $channels ch " +
+                "(${hex(payload.copyOfRange(offset, offset + length), 32)}…)")
+        }
+        for (candidate in candidates) {
+            val trial = if (candidate.payloadIndex == searched) candidate.rest else payload
+            if (trial.isEmpty()) continue
+            val next = ApacDecoder.open(candidate.cookie) ?: continue
+            val buffer = FloatArray(1024 * next.channels)
+            for (skip in 0..minOf(PACKET_MAX_OFFSET, trial.size - 1)) {
+                if (next.decode(trial.copyOfRange(skip, trial.size), buffer) > 0) {
+                    log("APAC player: decoding with the cookie from payload #${candidate.payloadIndex}: ${next.channels} ch " +
+                        "${next.sampleRate} Hz; packets start at offset $skip of payload #$searched")
+                    decoder = next
+                    payloadOffset = skip
+                    return
+                }
+            }
+            next.close()
+        }
+        if (searched == SEARCH_PAYLOADS) {
+            log("APAC player: no packet decoded in the first $SEARCH_PAYLOADS payloads with ${candidates.size} cookie " +
+                "candidate(s); last error: ${ApacDecoder.lastError().take(120)}")
+        }
+    }
+
+    private fun play(payload: ByteArray) {
+        val decoder = decoder ?: return
+        if (out.size < 1024 * decoder.channels) out = FloatArray(1024 * decoder.channels)
+        val packet = if (payloadOffset == 0) payload else payload.copyOfRange(minOf(payloadOffset, payload.size), payload.size)
+        val frames = decoder.decode(packet, out)
+        if (frames <= 0) {
+            if (failed++ < 5) log("APAC player: packet ${decoded + failed} did not decode ($frames ${ApacDecoder.lastError().take(100)})")
+            // The configuration may have changed inside the stream (a new track): look for the cookie again.
+            if (++failedInRow >= FAILURES_BEFORE_RESEARCH) {
+                log("APAC player: $failedInRow packets in a row did not decode; looking for the cookie again")
+                decoder.close(); this.decoder = null; candidates.clear(); searched = 0; failedInRow = 0
+            }
+            return
+        }
+        failedInRow = 0
+        decoded++
+        if (peaks.size != decoder.channels) peaks = DoubleArray(decoder.channels)
+        for (i in 0 until frames * decoder.channels) {
+            val c = i % decoder.channels
+            peaks[c] = max(peaks[c], abs(out[i].toDouble()))
+        }
+        track?.takeIf { it.channelCount != decoder.channels }?.let { it.release(); track = null }
+        val output = track ?: openTrack(decoder)?.also { track = it } ?: return
+        if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
+        output.write(out, 0, frames * decoder.channels, AudioTrack.WRITE_BLOCKING)
+        if (decoded % SUMMARY_EVERY == 0) summary()
+    }
+
+    private fun openTrack(decoder: ApacDecoder): AudioTrack? {
+        val mask = when (decoder.channels) {
+            2 -> AudioFormat.CHANNEL_OUT_STEREO
+            6 -> AudioFormat.CHANNEL_OUT_5POINT1
+            8 -> if (Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_5POINT1POINT2 else AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+            12 -> if (Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_7POINT1POINT4 else 0
+            else -> 0
+        }
+        if (mask == 0) {
+            log("APAC player: no output for ${decoder.channels} channels")
+            return null
+        }
+        return runCatching {
+            val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                .setSampleRate(decoder.sampleRate).setChannelMask(mask).build()
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+            val bytes = decoder.sampleRate / 2 * decoder.channels * 4
+            AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+                .setBufferSizeInBytes(bytes).setTransferMode(AudioTrack.MODE_STREAM).build().also {
+                    it.play()
+                    log("APAC player: output ${decoder.channels} ch mask=0x${Integer.toHexString(mask)} " +
+                        "routed=${it.routedDevice?.let { d -> "${d.type}/${d.address}" }}")
+                }
+        }.onFailure { log("APAC player: output failed ${it.javaClass.simpleName} ${it.message?.take(80)}") }.getOrNull()
+    }
+
+    private fun summary() {
+        val levels = peaks.joinToString(" ") { if (it <= 0.0) "-inf" else "%.0f".format(20 * log10(it)) }
+        log("APAC player: decoded=$decoded failed=$failed dropped=$dropped peak dBFS per channel=[$levels]")
+        peaks.fill(0.0)
+    }
+
+    private fun hex(bytes: ByteArray, limit: Int) = bytes.take(limit).joinToString("") { "%02x".format(it) }
+
+    // Last, so every field above is set before the thread can read it.
+    private val thread = Thread({ run() }, "apac-player").apply { isDaemon = true; start() }
+
+    companion object {
+        private const val QUEUE_LIMIT = 512
+        private const val SEARCH_PAYLOADS = 16
+        private const val MAX_CANDIDATES = 8
+        private const val FAILURES_BEFORE_RESEARCH = 20
+        private const val COOKIE_MAX_OFFSET = 64
+        private const val PACKET_MAX_OFFSET = 16
+        private const val SUMMARY_EVERY = 500
+    }
+}

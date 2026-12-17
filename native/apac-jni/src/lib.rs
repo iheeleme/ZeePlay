@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
-use apac_core::Decoder;
+use apac_core::{Config, Decoder};
 use jni::objects::{JByteArray, JClass, JFloatArray};
 use jni::sys::{jint, jlong};
 use jni::JNIEnv;
@@ -132,4 +132,36 @@ pub extern "system" fn Java_com_shilapi_xcertplay_media_ApacDecoder_nativeLastEr
 ) -> jni::objects::JString<'a> {
     let message = LAST_ERROR.lock().map(|m| m.clone()).unwrap_or_default();
     env.new_string(message).unwrap_or_default()
+}
+
+/// Where a magic cookie may sit in `data`: up to 16 (offset, length, channels) triples, shortest first at each
+/// offset, for every slice from `max_offset` bytes in that parses as an APAC configuration a decoder accepts.
+/// For finding the configuration inside a stream whose framing is not known yet.
+#[no_mangle]
+pub extern "system" fn Java_com_shilapi_xcertplay_media_ApacDecoder_nativeFindCookies<'a>(
+    env: JNIEnv<'a>,
+    _class: JClass,
+    data: JByteArray,
+    max_offset: jint,
+) -> jni::objects::JIntArray<'a> {
+    let bytes = env.convert_byte_array(&data).unwrap_or_default();
+    let mut found: Vec<jint> = Vec::new();
+    let last_offset = (max_offset.max(0) as usize).min(bytes.len());
+    'outer: for offset in 0..last_offset {
+        let rest = &bytes[offset..];
+        for length in 8..=rest.len().min(1024) {
+            if let Ok(config) = Config::parse(&rest[..length]) {
+                if let Ok(decoder) = Decoder::new(&config) {
+                    found.extend_from_slice(&[offset as jint, length as jint, decoder.info().channel_count as jint]);
+                    if found.len() >= 48 {
+                        break 'outer;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    let array = env.new_int_array(found.len() as i32).unwrap_or_default();
+    let _ = env.set_int_array_region(&array, 0, &found);
+    array
 }

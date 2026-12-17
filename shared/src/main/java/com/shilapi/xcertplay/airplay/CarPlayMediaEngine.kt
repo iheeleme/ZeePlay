@@ -366,13 +366,18 @@ class CarPlayMediaEngine(
         val capture = if (apac) ApacCapture(apacCaptureDirectory, session::logDebug) else null
         val buffered = try {
             if (capture != null) {
-                // Nothing reaches the renderer; the stream still counts as audio for the session's liveness.
-                val silent = object : MediaSink {
-                    override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) =
+                // The music goes to the experimental APAC player, not the renderer; it still counts as audio for
+                // the session's liveness.
+                val player = com.shilapi.xcertplay.media.ApacPlayer(session::logDebug)
+                val apacSink = object : MediaSink {
+                    override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) {
                         session.noteAudioReceived()
+                        if (rtp.size > 12) player.offer(rtp.copyOfRange(12, rtp.size))
+                    }
+                    override fun onAudioStopped(id: AudioStreamId) { player.pause() }
                 }
-                BufferedAudioStream(key, format, silent, session::logDebug, expectedPeer = peer,
-                    probe = capture::record)
+                BufferedAudioStream(key, format, apacSink, session::logDebug, expectedPeer = peer,
+                    probe = capture::record, onClose = { player.stop(); capture.close() })
             } else {
                 BufferedAudioStream(key, format, audioNotingSink(session), session::logDebug, expectedPeer = peer)
             }
