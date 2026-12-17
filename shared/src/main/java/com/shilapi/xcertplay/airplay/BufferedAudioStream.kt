@@ -29,6 +29,8 @@ internal class BufferedAudioStream(
     private val nanoTime: () -> Long = System::nanoTime,
     private val pause: (Long) -> Unit = { Thread.sleep(it) },
     private val expectedPeer: InetAddress = InetAddress.getLoopbackAddress(),
+    /** Experimental: sees every received frame body and what it opened to (null when it did not). */
+    private val probe: ((ByteArray, Frame?) -> Unit)? = null,
 ) : Closeable {
     internal class Frame(val sequence: Int, val timestamp: Long, val rtp: ByteArray)
 
@@ -100,6 +102,7 @@ internal class BufferedAudioStream(
                 val body = ByteArray(length - LENGTH_BYTES)
                 input.readFully(body)
                 val frame = open(key, body)
+                probe?.let { runCatching { it(body, frame) } }
                 if (frame == null) {
                     if (failures++ < 3) log("Buffered audio: frame did not open (${body.size} bytes)")
                     continue

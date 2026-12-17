@@ -33,6 +33,11 @@ object ApacProbe {
     /** The index list for [INDEX_LIST]: the candidates, then the index of [base]'s lowest format bit. */
     fun indexList(base: Int): List<Int> = CANDIDATE_INDICES + Integer.numberOfTrailingZeros(base)
 
+    /** The iPhone chose a spatial format for a stream: an audioFormatIndex above 63, a wide format or APAP packets. */
+    fun isSpatialChoice(stream: Map<String, Any?>): Boolean =
+        ((stream["audioFormatIndex"] as? Number)?.toInt() ?: 0) >= 64 || isWide(stream["audioFormat"]) ||
+            stream["packetFormatAPAP"] == true
+
     /** A format value the iPhone chose that does not fit the 64-bit codecs this receiver knows. */
     fun isWide(value: Any?): Boolean = value is BigInteger && value.bitLength() > 64
 

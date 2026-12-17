@@ -345,23 +345,39 @@ class CarPlayMediaEngine(
             return null
         }
         if (apacCaptureDirectory != null) session.logDebug(ApacProbe.setupLine(type, stream))
-        val format = AudioStreamCodec.fromFormatBits((stream["audioFormat"] as? Number)?.toLong() ?: 0L, type, "media")
-        if (format.codec != AudioCodecKind.AAC_LC || ApacProbe.isWide(stream["audioFormat"])) {
+        // Experimental: the iPhone chose a spatial format (an index above 63, or the APAP packet format). The stream
+        // is taken like an AAC one, so its SETRATE, flush and feedback keep working, but captured, not played.
+        val apac = apacCaptureDirectory != null && ApacProbe.isSpatialChoice(stream)
+        val format = if (apac) AudioFormat(AudioCodecKind.AAC_LC, 48_000, 2, type, "media")
+            else AudioStreamCodec.fromFormatBits((stream["audioFormat"] as? Number)?.toLong() ?: 0L, type, "media")
+        if (!apac && (format.codec != AudioCodecKind.AAC_LC || ApacProbe.isWide(stream["audioFormat"]))) {
             Log.w(TAG, "buffered audio format ${stream["audioFormat"]} is not AAC-LC; declined")
             if (apacCaptureDirectory != null) {
                 session.logDebug("APAC probe: buffered stream chose ${ApacProbe.hex(stream["audioFormat"])}; declined (not AAC-LC)")
             }
             return null
         }
-        if (stream["ct"]?.let { it !is Number || it.toInt() != 4 } == true ||
+        if ((!apac && stream["ct"]?.let { it !is Number || it.toInt() != 4 } == true) ||
             stream["spf"]?.let { it !is Number || it.toInt() != 1024 } == true) {
             Log.w(TAG, "buffered audio requires AAC and 1024 samples per frame; declined")
             return null
         }
         val peer = session.remoteAddress ?: return null
+        val capture = if (apac) ApacCapture(apacCaptureDirectory, session::logDebug) else null
         val buffered = try {
-            BufferedAudioStream(key, format, audioNotingSink(session), session::logDebug, expectedPeer = peer)
+            if (capture != null) {
+                // Nothing reaches the renderer; the stream still counts as audio for the session's liveness.
+                val silent = object : MediaSink {
+                    override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) =
+                        session.noteAudioReceived()
+                }
+                BufferedAudioStream(key, format, silent, session::logDebug, expectedPeer = peer,
+                    probe = capture::record)
+            } else {
+                BufferedAudioStream(key, format, audioNotingSink(session), session::logDebug, expectedPeer = peer)
+            }
         } catch (error: Exception) {
+            capture?.close()
             Log.w(TAG, "buffered audio listener failed", error)
             return null
         }

@@ -55,4 +55,25 @@ class ApacProbeTest {
         assertTrue(ApacProbe.isWide(BigInteger.ONE.shiftLeft(66)))
         assertFalse(ApacProbe.isWide(0x800000L))
     }
+
+    @Test fun spatialChoiceIsTheIndexOrApapAsTheIphoneSentIt() {
+        // Zeekr 17.12, index list offered: the iPhone chose index 66 with APAP packets on 103; with the mask, AAC (23).
+        assertTrue(ApacProbe.isSpatialChoice(mapOf("audioFormat" to 0L, "audioFormatIndex" to 0x42L, "packetFormatAPAP" to true)))
+        assertFalse(ApacProbe.isSpatialChoice(mapOf("audioFormat" to 0x800000L, "audioFormatIndex" to 0x17L, "packetFormatAPAP" to false)))
+    }
+
+    @Test fun captureLogsTheFirstFramesAndWritesThem() {
+        val dir = java.nio.file.Files.createTempDirectory("apac").toFile()
+        val lines = mutableListOf<String>()
+        val capture = ApacCapture(dir, lines::add)
+        val rtp = ByteArray(12) { 0x80.toByte() } + byteArrayOf(1, 2, 3)
+        capture.record(ByteArray(40), BufferedAudioStream.Frame(7, 1024, rtp))
+        capture.record(byteArrayOf(9, 9), null)
+        capture.close()
+        assertTrue(lines.any { it.contains("frame #1") && it.contains("payload=3") && it.contains("data=010203") })
+        assertTrue(lines.any { it.contains("frame #2") && it.contains("did not open") && it.contains("data=0909") })
+        val bytes = capture.file!!.readBytes()
+        assertEquals("XCAPAC01", String(bytes, 0, 8, Charsets.US_ASCII))
+        assertEquals(8 + (8 + 15) + (8 + 2), bytes.size)
+    }
 }
