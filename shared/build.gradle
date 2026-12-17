@@ -62,8 +62,9 @@ tasks.register('buildApacJni', Exec) {
     inputs.dir(new File(apacJniCrate, 'src'))
     inputs.file(new File(apacJniCrate, 'Cargo.toml'))
     outputs.dir(apacJniOut)
-    def sdk = android.sdkDirectory
-    environment 'ANDROID_NDK_HOME', new File(sdk, "ndk/${android.ndkVersion}").absolutePath
+    // The NDK this module builds with (ndkVersion), resolved lazily so the configuration cache keeps working.
+    def ndkDir = androidComponents.sdkComponents.ndkDirectory
+    doFirst { environment 'ANDROID_NDK_HOME', ndkDir.get().asFile.absolutePath }
     environment 'PATH', cargoHome.absolutePath + File.pathSeparator + System.getenv('PATH')
     def cargo = new File(cargoHome, 'cargo')
     commandLine cargo.exists() ? cargo.absolutePath : 'cargo', 'ndk', '-t', 'arm64-v8a', '-P', '24', '-o', apacJniOut.get().asFile.absolutePath,
