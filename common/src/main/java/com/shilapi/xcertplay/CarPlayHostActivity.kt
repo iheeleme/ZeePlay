@@ -5983,6 +5983,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
     }
 
+    /** Zeekr: the theme the last configuration callback gave; see [refreshConfiguration]. */
+    private var lastCallbackNight: Boolean? = null
+    private var pollDisagreementLogged = false
+
     private fun refreshConfiguration(
         newConfig: Configuration = resources.configuration,
         source: ThemeModeDiagnostics.Source,
@@ -5991,6 +5995,23 @@ open class CarPlayHostActivity : ComponentActivity() {
             logThemeState(source, newConfig)
             return
         }
+        // Zeekr: the configuration callback is delivered, and it is the one that is right. A second after the car
+        // switched to dark, the poll read the activity's resources as light and turned CarPlay back to day while
+        // the car stayed dark (18.12). Once a callback has given the theme, a poll that disagrees is not followed.
+        val polledNight = nightModeOrNull(newConfig.uiMode)
+        if (source == ThemeModeDiagnostics.Source.CALLBACK) lastCallbackNight = polledNight
+        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR && source == ThemeModeDiagnostics.Source.POLL &&
+            lastCallbackNight != null && polledNight != null && polledNight != lastCallbackNight) {
+            // On this car the poll kept reading light while the car stayed dark, so it is never followed against
+            // a callback; the next callback (every theme switch delivers one) moves the theme.
+            if (!pollDisagreementLogged) {
+                pollDisagreementLogged = true
+                appendLog("THEME_DIAGNOSTIC poll read ${if (polledNight) "dark" else "light"} against the last " +
+                    "configuration callback (${if (lastCallbackNight == true) "dark" else "light"}); not followed")
+            }
+            return
+        }
+        pollDisagreementLogged = false
         // resources.configuration is mutated in place, so keep a copy to compare against.
         lastConfiguration = Configuration(newConfig)
         nightModeDiagnosticSource = source
