@@ -94,15 +94,25 @@ internal class BufferedAudioStream(
             var failures = 0
             var receivedBytes = 0L
             var windowStart = nanoTime()
+            // Experimental (APAC probe): the APAP packet format does not start with the 2-byte length; show its
+            // head and work out a length prefix that fits ([ApapFraming]).
+            val apap = if (probe != null) ApapFraming.detect(input, log) else null
             while (!closed.get()) {
-                val length = input.readUnsignedShort()
-                if (length < LENGTH_BYTES + RTP_HEADER + TAG_BYTES + NONCE_BYTES) {
-                    log("Buffered audio: invalid frame length $length; closed")
-                    close()
-                    return
+                val length: Int
+                val body: ByteArray
+                if (apap != null) {
+                    body = apap.next(input) ?: run { log("Buffered audio: APAP framing lost; closed"); close(); return }
+                    length = body.size + apap.prefixBytes
+                } else {
+                    length = input.readUnsignedShort()
+                    if (length < LENGTH_BYTES + RTP_HEADER + TAG_BYTES + NONCE_BYTES) {
+                        log("Buffered audio: invalid frame length $length; closed")
+                        close()
+                        return
+                    }
+                    body = ByteArray(length - LENGTH_BYTES)
+                    input.readFully(body)
                 }
-                val body = ByteArray(length - LENGTH_BYTES)
-                input.readFully(body)
                 val frame = open(key, body)
                 probe?.let { runCatching { it(body, frame) } }
                 if (frame == null) {
