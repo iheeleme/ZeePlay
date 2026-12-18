@@ -101,7 +101,9 @@ internal class ZeekrClusterAuto(
         // Soft window edges like the stock masks. On the side layout the car's DIM masks the projected map itself
         // (a mask of ours doubled it), so none there. In the centre layout it does not: the stock navigation paints
         // its navi-theme mask into its own map, so ZeePlay draws that one (none with the grid or no preset).
-        val fade = if (p == null || grid || !centre || next == 0 to 0) null else p.centerFade
+        // Only on a dark map: there the black edge blends into the cluster like the stock one; on a light map it
+        // looked like a shadow (18.12). The cluster follows CarPlay's appearance (all screens take the last one).
+        val fade = if (p == null || grid || !centre || next == 0 to 0 || !ZeekrHudHost.carPlayNight) null else p.centerFade
         shift(next.first, next.second, grid, p, fade)
     }
 
