@@ -29,14 +29,16 @@ internal class ApapFraming private constructor(val prefixBytes: Int, private val
             input.reset()
             for ((prefix, counts) in listOf(4 to true, 4 to false, 2 to true, 2 to false)) {
                 input.mark(1 shl 21)
+                // Three frames in a row must have plausible lengths and complete bodies. The stream may end at a
+                // frame boundary (a short test stream), never inside a body.
                 val fits = runCatching {
-                    val first = readLength(input, prefix)
-                    val body = if (counts) first - prefix else first
-                    if (body !in 1..MAX_FRAME) return@runCatching false
-                    input.skipNBytesCompat(body)
-                    val second = readLength(input, prefix)
-                    val next = if (counts) second - prefix else second
-                    next in 1..MAX_FRAME
+                    for (k in 0 until 3) {
+                        val length = try { readLength(input, prefix) } catch (_: java.io.EOFException) { return@runCatching k > 0 }
+                        val body = if (counts) length - prefix else length
+                        if (body !in 1..MAX_FRAME) return@runCatching false
+                        input.skipNBytesCompat(body)
+                    }
+                    true
                 }.getOrDefault(false)
                 input.reset()
                 if (fits) {
@@ -55,7 +57,10 @@ internal class ApapFraming private constructor(val prefixBytes: Int, private val
             var left = count
             while (left > 0) {
                 val skipped = skip(left)
-                if (skipped <= 0) { read(); left-- } else left -= skipped
+                if (skipped <= 0) {
+                    if (read() < 0) throw java.io.EOFException()
+                    left--
+                } else left -= skipped
             }
         }
     }
