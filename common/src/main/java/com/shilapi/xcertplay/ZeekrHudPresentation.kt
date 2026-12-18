@@ -159,7 +159,8 @@ internal class ZeekrHudPresentation(
     private fun roadsOnlyView(): android.view.View {
         val tv = android.view.TextureView(context)
         roadsTexture = tv
-        val k = 255f / (255f - ROADS_ONLY_BLACK)
+        // Levels: below ROADS_ONLY_BLACK goes black, the rest is stretched (times ROADS_ONLY_GAIN) toward white.
+        val k = 255f / (255f - ROADS_ONLY_BLACK) * ROADS_ONLY_GAIN
         val off = -ROADS_ONLY_BLACK * k
         val matrix = android.graphics.ColorMatrix(floatArrayOf(
             k, 0f, 0f, 0f, off,
@@ -167,6 +168,8 @@ internal class ZeekrHudPresentation(
             0f, 0f, k, 0f, off,
             0f, 0f, 0f, 1f, 0f,
         ))
+        // Then stronger colour, so the route and the car arrow stand out from the grey roads on the projector.
+        matrix.postConcat(android.graphics.ColorMatrix().apply { setSaturation(ROADS_ONLY_SATURATION) })
         roadsPaint = android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(matrix) }
         tv.setLayerPaint(if (roadsFilterOn) roadsPaint else null)
         tv.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
@@ -242,7 +245,10 @@ internal class ZeekrHudPresentation(
         const val TAG = "Zeekr-HUD"
         private const val UNCOVER_DELAY_MS = 400L
         /** Levels black point for the roads-only HUD map, of 255 (CarPlay's dark land/water sit below it). */
-        private const val ROADS_ONLY_BLACK = 60f
+        // 18.12: at 60 a faint haze of the dark map's land still showed; 72 drops it, roads stay.
+        private const val ROADS_ONLY_BLACK = 72f
+        private const val ROADS_ONLY_GAIN = 1.15f
+        private const val ROADS_ONLY_SATURATION = 1.6f
         /** Edge fade width as a share of the HUD panel width: 16 px on the 1024 px panel. */
         private const val EDGE_FADE_FRACTION = 16f / 1024f
     }

@@ -153,7 +153,8 @@ object ZeekrHudSettings {
      * The HUD map in the CarPlay appearance ZeePlay uses (its theme setting: light, dark, or automatic from the
      * car, which turns dark in a tunnel and light again outside). Off: the HUD always dark. On by default.
      */
-    fun followTheme(c: Context): Boolean = prefs(c).getBoolean(KEY_FOLLOW_THEME, true)
+    // Off by default (18.12): a light map lights the whole HUD; like the stock HUD it stays dark, roads only.
+    fun followTheme(c: Context): Boolean = prefs(c).getBoolean(KEY_FOLLOW_THEME, false)
     /** Roads only on the HUD map, like the stock HUD: the dark map background dropped to black. On by default. */
     fun roadsOnly(c: Context): Boolean = prefs(c).getBoolean(KEY_ROADS_ONLY, true)
     fun setRoadsOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_ROADS_ONLY, on).apply()
