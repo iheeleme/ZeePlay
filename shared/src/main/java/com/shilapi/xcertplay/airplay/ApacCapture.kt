@@ -43,6 +43,13 @@ internal class ApacCapture(directory: File?, private val log: (String) -> Unit) 
             minPayload = minOf(minPayload, payload)
             maxPayload = maxOf(maxPayload, payload)
         }
+        if (frames <= LOGGED_FRAMES && body.size >= 15) {
+            // The APAP header as the hypothesis reads it: media time, timescale, sequence (see openApap).
+            val time = java.nio.ByteBuffer.wrap(body, 0, 8).long
+            val scale = java.nio.ByteBuffer.wrap(body, 8, 4).int.toLong() and 0xffff_ffffL
+            val seq = ((body[12].toInt() and 0xff) shl 16) or ((body[13].toInt() and 0xff) shl 8) or (body[14].toInt() and 0xff)
+            log("APAC probe: frame #$frames header time=$time scale=$scale seq=$seq opened=${frame != null}")
+        }
         if (frames <= LOGGED_FRAMES) {
             val bytes = frame?.rtp?.copyOfRange(RTP_HEADER, frame.rtp.size) ?: body
             val limit = if (frames == 1) FIRST_FRAME_BYTES else HEAD_BYTES

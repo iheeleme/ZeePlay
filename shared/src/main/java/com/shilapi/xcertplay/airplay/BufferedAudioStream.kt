@@ -113,7 +113,7 @@ internal class BufferedAudioStream(
                     body = ByteArray(length - LENGTH_BYTES)
                     input.readFully(body)
                 }
-                val frame = open(key, body)
+                val frame = if (apap != null) openApap(key, body) else open(key, body)
                 probe?.let { runCatching { it(body, frame) } }
                 if (frame == null) {
                     if (failures++ < 3) log("Buffered audio: frame did not open (${body.size} bytes)")
@@ -440,6 +440,7 @@ internal class BufferedAudioStream(
         private const val SAMPLES_PER_FRAME = 1024L
         private const val LENGTH_BYTES = 2
         private const val RTP_HEADER = 12
+        private const val APAP_HEADER = 15
         private const val NONCE_BYTES = 8
         private const val TAG_BYTES = 16
         private const val U32 = 0xffff_ffffL
@@ -462,6 +463,31 @@ internal class BufferedAudioStream(
             }.getOrNull() ?: return null
             val sequence = ((body[2].toInt() and 0xff) shl 8) or (body[3].toInt() and 0xff)
             return Frame(sequence, u32(body, 4), body.copyOf(RTP_HEADER) + payload)
+        }
+
+        /**
+         * Experimental (APAC probe), a hypothesis checked against the stream: an APAP packet is a 15-byte header
+         * (BE64 media time, BE32 timescale, BE24 sequence), then ChaCha20-Poly1305 ciphertext and tag under the
+         * stream key, then an 8-byte nonce. The associated data is tried as header[4..12], then header[0..12].
+         * The frame gets a synthetic 12-byte RTP header (sequence, low 32 bits of the media time) in front of the
+         * plaintext, so everything after this treats it like an AAC frame. Null when it does not open.
+         */
+        internal fun openApap(key: ByteArray, body: ByteArray): Frame? {
+            if (body.size < APAP_HEADER + TAG_BYTES + NONCE_BYTES) return null
+            val sealedEnd = body.size - NONCE_BYTES
+            val nonce = ByteArray(12).also { body.copyInto(it, 4, sealedEnd, body.size) }
+            val sealed = body.copyOfRange(APAP_HEADER, sealedEnd)
+            val payload = runCatching { AirPlayCrypto.chachaOpen(key, nonce, sealed, body.copyOfRange(4, 12)) }.getOrNull()
+                ?: runCatching { AirPlayCrypto.chachaOpen(key, nonce, sealed, body.copyOfRange(0, 12)) }.getOrNull()
+                ?: return null
+            val sequence = ((body[12].toInt() and 0xff) shl 16) or ((body[13].toInt() and 0xff) shl 8) or (body[14].toInt() and 0xff)
+            val timestamp = u32(body, 4)
+            val rtp = ByteArray(RTP_HEADER).also {
+                it[0] = 0x80.toByte(); it[1] = 0x60
+                it[2] = (sequence shr 8).toByte(); it[3] = sequence.toByte()
+                body.copyInto(it, 4, 4, 8)
+            }
+            return Frame(sequence and 0xffff, timestamp, rtp + payload)
         }
 
         /**

@@ -53,7 +53,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
             }
             while (running) {
                 val payload = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                if (decoder == null) findDecoder(payload) else play(payload)
+                handle(payload)
             }
         } catch (_: InterruptedException) {
         } catch (error: Throwable) {
@@ -63,6 +63,42 @@ class ApacPlayer(private val log: (String) -> Unit) {
             runCatching { track?.release() }
             decoder?.close()
         }
+    }
+
+    private var tlvLogged = 0
+    private var tlvFailures = 0
+    private var cookie: ByteArray? = null
+    private var failedCookie: ByteArray? = null
+
+    /**
+     * First as an APAP field list (cookie in field 18, the access unit after the list); when the payload does not
+     * read as one, by searching it for a cookie and a packet start ([findDecoder]).
+     */
+    private fun handle(payload: ByteArray) {
+        val tlv = com.shilapi.xcertplay.airplay.ApapTlv.parse(payload)
+        if (tlv == null) {
+            if (tlvFailures++ < 3) log("APAC player: payload is not a field list (${payload.size} bytes)")
+            if (decoder == null) findDecoder(payload) else play(payload)
+            return
+        }
+        if (tlvLogged++ < 4) log("APAC player: fields ${tlv.summary()}")
+        val value = tlv.value(com.shilapi.xcertplay.airplay.ApapTlv.COOKIE)
+        if (value != null && !value.contentEquals(failedCookie) && (decoder == null || !value.contentEquals(cookie))) {
+            decoder?.close(); decoder = null
+            for (candidate in com.shilapi.xcertplay.airplay.ApapTlv.cookieCandidates(value)) {
+                val next = ApacDecoder.open(candidate)
+                if (next != null) {
+                    log("APAC player: cookie from field 18 (${candidate.size} bytes, ${hex(candidate, 16)}…): " +
+                        "${next.channels} ch ${next.sampleRate} Hz")
+                    decoder = next; cookie = value; payloadOffset = 0
+                    break
+                }
+            }
+            if (decoder == null) failedCookie = value
+            if (decoder == null) log("APAC player: field 18 (${value.size} bytes, ${hex(value, 16)}…) is not an APAC " +
+                "cookie: ${ApacDecoder.lastError().take(100)}")
+        }
+        if (decoder != null) play(tlv.accessUnit)
     }
 
     /** Cookies found so far: the bytes, the payload they came in and what followed them there. */
@@ -165,7 +201,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
         peaks.fill(0.0)
     }
 
-    private fun hex(bytes: ByteArray, limit: Int) = bytes.take(limit).joinToString("") { "%02x".format(it) }
+    private fun hex(bytes: ByteArray, limit: Int) = com.shilapi.xcertplay.airplay.groupedHex(bytes, 0, minOf(limit, bytes.size))
 
     // Last, so every field above is set before the thread can read it.
     private val thread = Thread({ run() }, "apac-player").apply { isDaemon = true; start() }
