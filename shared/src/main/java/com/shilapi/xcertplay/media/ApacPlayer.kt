@@ -99,7 +99,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
             }
             if (decoder == null) failedCookie = value
             if (decoder == null) log("APAC player: field 18 (${value.size} bytes, ${hex(value, 16)}…) is not an APAC " +
-                "cookie: ${ApacDecoder.lastError().take(100)}")
+                "cookie: ${ApacDecoder.lastError().take(300)}")
         }
         if (decoder != null) play(tlv.accessUnit)
     }
@@ -161,6 +161,14 @@ class ApacPlayer(private val log: (String) -> Unit) {
         }
         failedInRow = 0
         decoded++
+        // 7.1.4: APAC carries the side pair before the rear pair; Android's 7.1.4 (like mapac's WAV export, which
+        // reorders [0,1,2,3,6,7,4,5,8..11]) has the rear pair first.
+        if (decoder.channels == 12) for (f in 0 until frames) {
+            val o = f * 12
+            val s0 = out[o + 4]; val s1 = out[o + 5]
+            out[o + 4] = out[o + 6]; out[o + 5] = out[o + 7]
+            out[o + 6] = s0; out[o + 7] = s1
+        }
         if (peaks.size != decoder.channels) peaks = DoubleArray(decoder.channels)
         for (i in 0 until frames * decoder.channels) {
             val c = i % decoder.channels

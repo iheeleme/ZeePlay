@@ -13,7 +13,7 @@ object ZeekrApacSettings {
     fun mode(context: Context): Int {
         if (!BuildConfig.IS_ZEEKR) return ApacProbe.OFF
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_MODE, ApacProbe.OFF)
-            .takeIf { it in ApacProbe.OFF..ApacProbe.INDEX_LIST } ?: ApacProbe.OFF
+            .takeIf { it in ApacProbe.OFF..ApacProbe.LAST_MODE } ?: ApacProbe.OFF
     }
 
     fun setMode(context: Context, mode: Int) {

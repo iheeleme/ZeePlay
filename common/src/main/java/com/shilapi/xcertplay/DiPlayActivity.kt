@@ -5180,6 +5180,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.settings_zeekr_apac_offer_off),
             getString(R.string.settings_zeekr_apac_offer_mask),
             getString(R.string.settings_zeekr_apac_offer_list),
+            getString(R.string.settings_zeekr_apac_offer_list_51),
+            getString(R.string.settings_zeekr_apac_offer_list_714),
         ), ZeekrApacSettings.mode(this)) {
             ZeekrApacSettings.setMode(this, it)
         }

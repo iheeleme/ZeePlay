@@ -197,7 +197,7 @@ object AirPlayInfoPlist {
                 "audioType" to "media",
                 "audioOutputFormats" to ApacProbe.outputFormats(outputFormats, apacOffer),
             )
-            if (apacOffer == ApacProbe.INDEX_LIST) entry[ApacProbe.EXTENDED_KEY] = ApacProbe.indexList(outputFormats)
+            if (ApacProbe.isIndexList(apacOffer)) entry[ApacProbe.EXTENDED_KEY] = ApacProbe.indexList(outputFormats, apacOffer)
             return entry
         }
 
