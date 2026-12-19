@@ -1091,10 +1091,8 @@
     <string name="settings_zeekr_hud_card_description">Show CarPlay\'s own turn card (maneuver arrow, distance and road) on the windshield head-up display instead of the moving map while navigating.</string>
     <string name="settings_zeekr_bt_pause">Turn off car Bluetooth during CarPlay</string>
     <string name="settings_zeekr_bt_pause_description">The car Bluetooth music player pauses the iPhone whenever it plays through CarPlay. While wireless CarPlay runs, turn the car Bluetooth off about 10 s after connecting and back on when CarPlay ends or before the next connection. Other Bluetooth devices disconnect meanwhile; CarPlay calls keep working. Pairing is not touched. Applies at the next connection.</string>
-    <string name="settings_zeekr_hud_dark">HUD map in the CarPlay theme</string>
-    <string name="settings_zeekr_hud_dark_description">The windshield map follows the theme ZeePlay gives CarPlay: light, dark, or automatic from the car (dark in a tunnel, light again outside). Off: the HUD map is always dark, so only the roads, arrow and text light up. Applies at once.</string>
-    <string name="settings_zeekr_hud_roads_only">HUD map: roads only</string>
-    <string name="settings_zeekr_hud_roads_only_description">Like the stock HUD: the dark map background is dropped to black, which the projector does not light, so only roads, labels and the route show. Applied at the next connection.</string>
+    <string name="settings_zeekr_hud_roads_only">调暗 HUD 地图</string>
+    <string name="settings_zeekr_hud_roads_only_description">与原厂 HUD 相同：深色地图的底色变为投影仪不点亮的黑色，只保留道路、标注和路线；浅色地图会反转为深色。关闭：按原样显示 CarPlay 地图。下次连接时生效。</string>
     <string name="settings_zeekr_channel_test">Speaker channel test 7.1.4（实验性）</string>
     <string name="settings_zeekr_channel_test_description">Plays a short tone in each of the 12 channels of the media output in turn, to hear whether the car plays multichannel sound from an app. Turn the volume down first. Tap again to stop.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Channel %1$d/%2$d: %3$s · tap to stop</string>

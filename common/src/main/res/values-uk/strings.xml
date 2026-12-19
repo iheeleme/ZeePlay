@@ -1043,10 +1043,8 @@
     <string name="settings_zeekr_hud_card_description">Показувати власну картку повороту CarPlay (стрілка маневру, відстань і дорога) на проєкційному дисплеї замість рухомої мапи під час навігації.</string>
     <string name="settings_zeekr_bt_pause">Вимикати Bluetooth машини під час CarPlay</string>
     <string name="settings_zeekr_bt_pause_description">Музичний Bluetooth-плеєр машини ставить iPhone на паузу, щойно той грає через CarPlay. Поки працює бездротовий CarPlay, Bluetooth машини вимикається приблизно через 10 с після підключення й вмикається, коли CarPlay завершується або перед наступним підключенням. Інші Bluetooth-пристрої тим часом відключаються; дзвінки через CarPlay працюють. Пари не змінюються. Застосовується з наступного підключення.</string>
-    <string name="settings_zeekr_hud_dark">Мапа HUD у темі CarPlay</string>
-    <string name="settings_zeekr_hud_dark_description">Мапа на лобовому слідує темі, яку ZeePlay задає CarPlay: світла, темна або автоматично від машини (у тунелі темна, на виїзді знову світла). Вимкнено: мапа HUD завжди темна, світяться лише дороги, стрілка й текст. Застосовується одразу.</string>
-    <string name="settings_zeekr_hud_roads_only">Мапа на HUD: лише дороги</string>
-    <string name="settings_zeekr_hud_roads_only_description">Як у штатного HUD: темна підкладка мапи прибирається в чорний, який проєктор не світить, залишаються лише дороги, підписи й маршрут. Застосовується під час наступного підключення.</string>
+    <string name="settings_zeekr_hud_roads_only">Затемнювати карту на HUD</string>
+    <string name="settings_zeekr_hud_roads_only_description">Як у штатного HUD: підкладка темної карти йде в чорний, який проєктор не світить, лишаються дороги, підписи й маршрут; світла карта інвертується в темну. Вимкнено: карта CarPlay як є. Застосовується при наступному підключенні.</string>
     <string name="settings_zeekr_channel_test">Тест каналів динаміків 7.1.4 (експериментально)</string>
     <string name="settings_zeekr_channel_test_description">По черзі грає короткий тон у кожному з 12 каналів медіавиходу, щоб перевірити, чи відтворює машина багатоканальний звук із застосунку. Спочатку зменште гучність. Натисніть ще раз, щоб зупинити.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Канал %1$d/%2$d: %3$s · натисніть, щоб зупинити</string>

@@ -87,12 +87,11 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
         apply()
         // No HUD appearance of its own: on this car the iPhone applied each per-display setNightMode to every screen
         // (19.12: the HUD's dark turned the main screen dark, the main screen's light turned the HUD light). The HUD
-        // map takes CarPlay's appearance; a light map is drawn dark here unless the HUD follows the theme.
+        // map takes CarPlay's appearance; a light map is drawn dark here (with the HUD darkening on).
         CarPlayNavigationState.setHudNightMode(null)
         val night = carPlayNight
-        if (night != lastNight || ZeekrHudSettings.followTheme(activity) != lastFollow) {
+        if (night != lastNight) {
             lastNight = night
-            lastFollow = ZeekrHudSettings.followTheme(activity)
             val mode = filterFor(night)
             WheelKeyLog.note("HUD host: appearance ${if (night) "dark" else "light"} filter=$mode")
             activity.runOnUiThread { presentation?.setMapFilter(mode) }
@@ -167,11 +166,9 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
 
     /** The content to show now, from the mode, guidance and (auto) the distance to the manoeuvre. */
     private var lastNight: Boolean? = null
-    private var lastFollow: Boolean? = null
 
     private fun filterFor(night: Boolean) = when {
         night -> ZeekrHudPresentation.FILTER_ROADS
-        ZeekrHudSettings.followTheme(activity) -> ZeekrHudPresentation.FILTER_NONE
         else -> ZeekrHudPresentation.FILTER_INVERT
     }
     private var shownAtMs = 0L

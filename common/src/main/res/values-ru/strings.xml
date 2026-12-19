@@ -1031,10 +1031,8 @@
     <string name="settings_zeekr_hud_card_description">Показывать собственную карточку поворота CarPlay (стрелка манёвра, расстояние и дорога) на проекционном дисплее вместо движущейся карты во время навигации.</string>
     <string name="settings_zeekr_bt_pause">Выключать Bluetooth машины во время CarPlay</string>
     <string name="settings_zeekr_bt_pause_description">Музыкальный Bluetooth-плеер машины ставит iPhone на паузу, как только тот играет через CarPlay. Пока работает беспроводной CarPlay, Bluetooth машины выключается примерно через 10 с после подключения и включается, когда CarPlay завершается или перед следующим подключением. Другие Bluetooth-устройства на это время отключаются; звонки через CarPlay работают. Сопряжение не трогается. Применяется со следующего подключения.</string>
-    <string name="settings_zeekr_hud_dark">Карта HUD в теме CarPlay</string>
-    <string name="settings_zeekr_hud_dark_description">Карта на лобовом следует теме, которую ZeePlay задаёт CarPlay: светлая, тёмная или автоматически от машины (в тоннеле тёмная, на выезде снова светлая). Выключено: карта HUD всегда тёмная, светятся только дороги, стрелка и текст. Применяется сразу.</string>
-    <string name="settings_zeekr_hud_roads_only">Карта на HUD: только дороги</string>
-    <string name="settings_zeekr_hud_roads_only_description">Как у штатного HUD: тёмная подложка карты убирается в чёрный, который проектор не светит, остаются только дороги, подписи и маршрут. Применяется при следующем подключении.</string>
+    <string name="settings_zeekr_hud_roads_only">Затемнять карту на HUD</string>
+    <string name="settings_zeekr_hud_roads_only_description">Как у штатного HUD: подложка тёмной карты уходит в чёрный, который проектор не светит, остаются дороги, подписи и маршрут; светлая карта инвертируется в тёмную. Выключено: карта CarPlay как есть. Применяется при следующем подключении.</string>
     <string name="settings_zeekr_channel_test">Тест каналов динамиков 7.1.4 (экспериментально)</string>
     <string name="settings_zeekr_channel_test_description">По очереди играет короткий тон в каждом из 12 каналов медиавыхода, чтобы проверить, воспроизводит ли машина многоканальный звук из приложения. Сначала убавьте громкость. Нажмите ещё раз, чтобы остановить.</string>
     <string name="settings_zeekr_channel_test_playing" formatted="true">Канал %1$d/%2$d: %3$s · нажмите, чтобы остановить</string>

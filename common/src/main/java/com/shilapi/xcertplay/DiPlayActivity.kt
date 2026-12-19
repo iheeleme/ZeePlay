@@ -5166,10 +5166,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.saveBtSuspendDuringCarplay(this, it)
             markReconnectNeeded()
         }
-        toggle(card, getString(R.string.settings_zeekr_hud_dark), getString(R.string.settings_zeekr_hud_dark_description),
-            ZeekrHudSettings.followTheme(this)) {
-            ZeekrHudSettings.setFollowTheme(this, it)
-        }
         toggle(card, getString(R.string.settings_zeekr_hud_roads_only), getString(R.string.settings_zeekr_hud_roads_only_description),
             ZeekrHudSettings.roadsOnly(this)) {
             ZeekrHudSettings.setRoadsOnly(this, it)
