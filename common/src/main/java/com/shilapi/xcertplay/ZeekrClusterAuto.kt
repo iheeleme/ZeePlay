@@ -65,16 +65,9 @@ internal class ZeekrClusterAuto(
         if (signalTicks++ % 7 == 0) logLayoutSignals()
         val ctl = controller() ?: return
         val session = ctl.activeAirPlaySession() ?: return
-        if (!ZeekrInteractionSettings.clusterStockLayout(activity)) {
-            if (session.clusterNightMode != null) session.setClusterNightMode(null)
-        } else {
-            val night = night()
-            if (night != lastNight) {
-                lastNight = night
-                WheelKeyLog.note("Cluster: ${if (night) "night" else "day"} like the stock navigation")
-            }
-            session.setClusterNightMode(night)
-        }
+        // No cluster appearance of its own: the iPhone applied a per-display setNightMode to every screen (19.12),
+        // so a dark cluster turned the light main screen dark. The cluster takes CarPlay's appearance.
+        if (session.clusterNightMode != null) session.setClusterNightMode(null)
         announceClusterProjection()
     }
 

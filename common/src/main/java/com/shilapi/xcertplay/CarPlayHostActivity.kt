@@ -6000,13 +6000,15 @@ open class CarPlayHostActivity : ComponentActivity() {
         // the car stayed dark (18.12). Once a callback has given the theme, a poll that disagrees is not followed.
         val polledNight = nightModeOrNull(newConfig.uiMode)
         if (source == ThemeModeDiagnostics.Source.CALLBACK) lastCallbackNight = polledNight
-        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR && source == ThemeModeDiagnostics.Source.POLL &&
+        // Not only the poll: on 19.12 the window-focus refresh read the same stale light and switched back too.
+        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR &&
+            (source == ThemeModeDiagnostics.Source.POLL || source == ThemeModeDiagnostics.Source.WINDOW_FOCUS) &&
             lastCallbackNight != null && polledNight != null && polledNight != lastCallbackNight) {
             // On this car the poll kept reading light while the car stayed dark, so it is never followed against
             // a callback; the next callback (every theme switch delivers one) moves the theme.
             if (!pollDisagreementLogged) {
                 pollDisagreementLogged = true
-                appendLog("THEME_DIAGNOSTIC poll read ${if (polledNight) "dark" else "light"} against the last " +
+                appendLog("THEME_DIAGNOSTIC ${source.label} read ${if (polledNight) "dark" else "light"} against the last " +
                     "configuration callback (${if (lastCallbackNight == true) "dark" else "light"}); not followed")
             }
             return

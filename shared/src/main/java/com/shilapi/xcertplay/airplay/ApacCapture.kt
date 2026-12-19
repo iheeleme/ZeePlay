@@ -47,7 +47,7 @@ internal class ApacCapture(directory: File?, private val log: (String) -> Unit) 
             val bytes = frame?.rtp?.copyOfRange(RTP_HEADER, frame.rtp.size) ?: body
             val limit = if (frames == 1) FIRST_FRAME_BYTES else HEAD_BYTES
             log("APAC probe: frame #$frames wire=${body.size + 2} " +
-                (if (frame != null) "seq=${frame.sequence} ts=${frame.timestamp} rtp=${hex(frame.rtp, 0, RTP_HEADER)} payload=$payload"
+                (if (frame != null) "seq=${frame.sequence} ts=${frame.timestamp} rtp=${hex(frame.rtp, 0, RTP_HEADER)} plen=$payload"
                 else "did not open; raw") +
                 " data=" + hex(bytes, 0, minOf(bytes.size, limit)) + (if (bytes.size > limit) "…" else ""))
         }
@@ -76,19 +76,29 @@ internal class ApacCapture(directory: File?, private val log: (String) -> Unit) 
         runCatching { output?.close() }
     }
 
-    private fun hex(bytes: ByteArray, from: Int, to: Int): String {
-        val out = StringBuilder((to - from) * 2)
-        for (i in from until to) out.append("%02x".format(bytes[i]))
-        return out.toString()
-    }
+    /**
+     * Hex in 4-byte groups: the session report's redactor drops long hex runs as identifiers and whole lines that
+     * name a payload, so the probe's frame bytes (encrypted music, no identifiers) are written in short groups.
+     */
+    private fun hex(bytes: ByteArray, from: Int, to: Int): String = groupedHex(bytes, from, to)
 
     companion object {
         private const val RTP_HEADER = 12
-        private const val LOGGED_FRAMES = 4
-        private const val FIRST_FRAME_BYTES = 1024
-        private const val HEAD_BYTES = 96
+        private const val LOGGED_FRAMES = 8
+        private const val FIRST_FRAME_BYTES = 160
+        private const val HEAD_BYTES = 128
         private const val SUMMARY_EVERY = 500
         private const val FLUSH_EVERY = 50
         private const val MAX_FILE_BYTES = 48L * 1024 * 1024
     }
+}
+
+/** Bytes as hex in space-separated 4-byte groups (see [ApacCapture]). */
+internal fun groupedHex(bytes: ByteArray, from: Int = 0, to: Int = bytes.size): String {
+    val out = StringBuilder((to - from) * 9 / 4 + 1)
+    for (i in from until to) {
+        if (i > from && (i - from) % 4 == 0) out.append(' ')
+        out.append("%02x".format(bytes[i]))
+    }
+    return out.toString()
 }

@@ -31,7 +31,7 @@ class ApapFramingTest {
         assertEquals(4, framing!!.prefixBytes)
         assertArrayEquals(a, framing.next(input))
         assertArrayEquals(b, framing.next(input))
-        assertTrue(lines.first().startsWith("Buffered audio: APAP head (256 bytes)=0000013001"))
+        assertTrue(lines.first().startsWith("Buffered audio: APAP head (256 bytes)=00000130 01"))
     }
 
     @Test fun twoByteLengthWithoutItself() {

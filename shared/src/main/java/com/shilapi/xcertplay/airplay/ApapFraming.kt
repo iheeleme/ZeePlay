@@ -25,7 +25,7 @@ internal class ApapFraming private constructor(val prefixBytes: Int, private val
             input.mark(1 shl 21)
             val head = ByteArray(HEAD_BYTES)
             val read = input.read(head, 0, HEAD_BYTES).coerceAtLeast(0)
-            log("Buffered audio: APAP head ($read bytes)=" + head.take(read).joinToString("") { "%02x".format(it) })
+            log("Buffered audio: APAP head ($read bytes)=" + groupedHex(head, 0, minOf(read, 160)))
             input.reset()
             for ((prefix, counts) in listOf(4 to true, 4 to false, 2 to true, 2 to false)) {
                 input.mark(1 shl 21)

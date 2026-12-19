@@ -70,7 +70,7 @@ class ApacProbeTest {
         capture.record(ByteArray(40), BufferedAudioStream.Frame(7, 1024, rtp))
         capture.record(byteArrayOf(9, 9), null)
         capture.close()
-        assertTrue(lines.any { it.contains("frame #1") && it.contains("payload=3") && it.contains("data=010203") })
+        assertTrue(lines.any { it.contains("frame #1") && it.contains("plen=3") && it.contains("data=010203") })
         assertTrue(lines.any { it.contains("frame #2") && it.contains("did not open") && it.contains("data=0909") })
         val bytes = capture.file!!.readBytes()
         assertEquals("XCAPAC01", String(bytes, 0, 8, Charsets.US_ASCII))
