@@ -5,8 +5,7 @@ version = 4
 [[package]]
 name = "apac-cac"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b6fe3c4af14f0e25658c49de4e2a109716d2528d0b1f23b14d5b484204c07e5"
+source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=1430471a31771ce255c611b417640564e37fe845#1430471a31771ce255c611b417640564e37fe845"
 dependencies = [
  "serde",
  "serde_json",
@@ -15,8 +14,7 @@ dependencies = [
 [[package]]
 name = "apac-core"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f231b189df60382bdb5aef56eca192ebcc078332981253030bee7c7ddc5e11af"
+source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=1430471a31771ce255c611b417640564e37fe845#1430471a31771ce255c611b417640564e37fe845"
 dependencies = [
  "apac-cac",
  "libm",

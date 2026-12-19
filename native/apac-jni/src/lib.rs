@@ -33,83 +33,18 @@ pub extern "system" fn Java_com_shilapi_xcertplay_media_ApacDecoder_nativeOpen(
     cookie: JByteArray,
 ) -> jlong {
     let Ok(cookie) = env.convert_byte_array(&cookie) else { return 0 };
-    match open(&cookie) {
-        Ok((decoder, note)) => {
+    match Decoder::from_cookie(&cookie) {
+        Ok(decoder) => {
             let handle = NEXT.fetch_add(1, Ordering::Relaxed);
             let Ok(mut guard) = DECODERS.lock() else { return 0 };
             guard.get_or_insert_with(HashMap::new).insert(handle, decoder);
-            set_error(note);
+            set_error(String::new());
             handle
         }
         Err(error) => {
-            set_error(error);
+            set_error(format!("{error:?}"));
             0
         }
-    }
-}
-
-/// Layout families apac-core 0.4.0 does not accept for a channel count whose element structure (and so the
-/// bitstream) is the same as one it does: (cookie family, channels, family to declare instead).
-/// 194 is 5.1.2 (index 66, 19.12 on the car): CPE SCE LFE CPE CPE, the same elements as 7.1 (128); the decoder
-/// then outputs L R C LFE Ls Rs and the top pair in element order. 5.1 (124, C L R Ls Rs LFE) has other elements
-/// and is not aliased.
-const FAMILY_ALIASES: &[(u64, u64, u64)] = &[(194, 8, 128)];
-
-/// A decoder for `cookie`, declaring an aliased layout family when that is the only rejection.
-/// The note (empty, or what was aliased) goes to `lastError` on success.
-fn open(cookie: &[u8]) -> Result<(Decoder, String), String> {
-    let first = match Decoder::from_cookie(cookie) {
-        Ok(decoder) => return Ok((decoder, String::new())),
-        Err(error) => format!("{error:?}"),
-    };
-    let Some((family, bit, expected)) = family_rejection(&first) else { return Err(first) };
-    let Ok(config) = Config::parse(cookie) else { return Err(first) };
-    drop(config);
-    let Some(&(_, count, alias)) = FAMILY_ALIASES.iter().find(|(f, _, a)| *f == family && *a == expected) else {
-        return Err(first);
-    };
-    let mut patched = cookie.to_vec();
-    if bit + 16 > patched.len() * 8 || read_bits(&patched, bit, 16) != family {
-        return Err(first);
-    }
-    write_bits(&mut patched, bit, 16, alias);
-    match Decoder::from_cookie(&patched) {
-        Ok(decoder) if decoder.info().channel_count as u64 == count => Ok((
-            decoder,
-            format!("layout family {family} declared as {alias} at cookie bit {bit} ({count} channels)"),
-        )),
-        Ok(_) => Err(first),
-        Err(error) => Err(format!("{first}; with family {alias}: {error:?}")),
-    }
-}
-
-/// (family, bit, expected) from "components[0].layout_family=194 at cookie bit 187 (expected 128)", when that is
-/// the only rejected field.
-fn family_rejection(message: &str) -> Option<(u64, usize, u64)> {
-    const KEY: &str = "components[0].layout_family=";
-    let start = message.find(KEY)? + KEY.len();
-    let rest = &message[start..];
-    let family: u64 = rest.split(' ').next()?.parse().ok()?;
-    let bit: usize = rest.split("cookie bit ").nth(1)?.split(' ').next()?.parse().ok()?;
-    let expected: u64 = rest.split("(expected ").nth(1)?.split(')').next()?.parse().ok()?;
-    // Another rejected field would follow the first, separated by "; " or ", ".
-    let tail = rest.split(')').nth(1).unwrap_or("");
-    if tail.contains('=') { return None; }
-    Some((family, bit, expected))
-}
-
-fn read_bits(bytes: &[u8], offset: usize, count: usize) -> u64 {
-    (0..count).fold(0, |value, i| {
-        let k = offset + i;
-        (value << 1) | u64::from((bytes[k / 8] >> (7 - k % 8)) & 1)
-    })
-}
-
-fn write_bits(bytes: &mut [u8], offset: usize, count: usize, value: u64) {
-    for i in 0..count {
-        let k = offset + i;
-        let bit = ((value >> (count - 1 - i)) & 1) as u8;
-        bytes[k / 8] = (bytes[k / 8] & !(1 << (7 - k % 8))) | (bit << (7 - k % 8));
     }
 }
 
@@ -117,28 +52,24 @@ fn write_bits(bytes: &mut [u8], offset: usize, count: usize, value: u64) {
 mod tests {
     use super::*;
 
-    /// Field 18 of the first APAP packet, 19.12 (Apple Music, index 66).
+    /// Field 18 of the first APAP packet, 19.12 (Apple Music, index 66): Atmos 5.1.2, family 194.
     const COOKIE_512: [u8; 34] = [
         0x00, 0x00, 0x00, 0x22, 0x64, 0x61, 0x70, 0x61, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x7c, 0x81, 0x80, 0x10,
         0x04, 0x20, 0x00, 0x52, 0x19, 0x20, 0x18, 0x40, 0x01, 0x34, 0x03, 0x20, 0xe0, 0x06, 0x46, 0x00,
     ];
 
     #[test]
-    fn five_one_two_opens_as_eight_channels() {
-        assert!(Decoder::from_cookie(&COOKIE_512).is_err());
-        let (decoder, note) = open(&COOKIE_512).expect("aliased");
-        assert_eq!(decoder.info().channel_count, 8);
-        assert!(note.contains("194 declared as 128"), "{note}");
-    }
-
-    #[test]
-    fn reads_the_rejection() {
-        let m = "DecodeError { operation: \"SQ decoder\", message: \"unsupported configuration: components[0].layout_family=194 at cookie bit 187 (expected 128)\", bit_offset: None }";
-        assert_eq!(family_rejection(m), Some((194, 187, 128)));
+    fn five_one_two_opens_with_its_own_layout() {
+        let decoder = Decoder::from_cookie(&COOKIE_512).expect("apac-core with tagged layouts");
+        let info = decoder.info();
+        assert_eq!(info.channel_count, 8);
+        assert_eq!(info.sample_rate_hz, 48000);
+        assert_eq!(info.layout.tag, (194 << 16) | 8);
     }
 }
 
-/// [sample rate, channel count, frames per packet] of an open decoder; empty when the handle is unknown.
+/// [sample rate, channel count, frames per packet, layout tag] of an open decoder; zeros when the handle is unknown.
+/// The tag's high 16 bits are the layout family (128 7.1, 194 Atmos 5.1.2, 192 7.1.4, …).
 #[no_mangle]
 pub extern "system" fn Java_com_shilapi_xcertplay_media_ApacDecoder_nativeInfo<'a>(
     env: JNIEnv<'a>,
@@ -147,10 +78,10 @@ pub extern "system" fn Java_com_shilapi_xcertplay_media_ApacDecoder_nativeInfo<'
 ) -> jni::objects::JIntArray<'a> {
     let info = with_decoder(handle, |d| {
         let i = d.info();
-        [i.sample_rate_hz as jint, i.channel_count as jint, i.frame_samples as jint]
+        [i.sample_rate_hz as jint, i.channel_count as jint, i.frame_samples as jint, i.layout.tag as jint]
     })
-    .unwrap_or([0, 0, 0]);
-    let array = env.new_int_array(3).unwrap_or_default();
+    .unwrap_or([0, 0, 0, 0]);
+    let array = env.new_int_array(4).unwrap_or_default();
     let _ = env.set_int_array_region(&array, 0, &info);
     array
 }

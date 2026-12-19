@@ -119,7 +119,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
                 if (next == null && firstError == null) firstError = ApacDecoder.lastError()
                 if (next != null) {
                     log("APAC player: cookie from field 18 (${candidate.size} bytes, ${hex(candidate, 16)}…): " +
-                        "${next.channels} ch ${next.sampleRate} Hz${if (next.note.isEmpty()) "" else "; ${next.note}"}")
+                        "${next.channels} ch ${next.sampleRate} Hz, layout family ${next.layoutFamily}")
                     decoder = next; cookie = value; payloadOffset = 0
                     break
                 }

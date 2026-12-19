@@ -1,6 +1,7 @@
 # apac-jni (experimental, Zeekr)
 
-JNI bridge from `com.shilapi.xcertplay.media.ApacDecoder` to `apac-core` 0.4.0, the decoding core of
+JNI bridge from `com.shilapi.xcertplay.media.ApacDecoder` to `apac-core` (0.4.0 with layouts by declared family, from the
+[nobleKr fork](https://github.com/nobleKr/MacinDecode-APAC-Core/tree/feat-512-layout), pinned to a commit), the decoding core of
 [mapac](https://github.com/SakuzyPeng/MacinDecode-APAC-Core), an independent APAC (Apple Positional Audio Codec)
 decoder. Built only with `-Papac=true`:
 

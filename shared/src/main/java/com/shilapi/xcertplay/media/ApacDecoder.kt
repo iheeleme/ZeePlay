@@ -10,19 +10,24 @@ import java.io.Closeable
  * The library is only in builds made with -Papac=true (it needs Rust and cargo-ndk); [available] is false
  * otherwise, and nothing else in the app depends on it.
  */
-class ApacDecoder private constructor(private var handle: Long, val note: String) : Closeable {
-    /** 5.1.2 opened as the 7.1 family (the same elements): L R C LFE Ls Rs and the top pair, Android's 5.1.2 order. */
-    val isFiveOneTwo: Boolean get() = channels == 8 && note.contains("family 194")
+class ApacDecoder private constructor(private var handle: Long) : Closeable {
+    /** The output layout's family (the layout tag's high 16 bits): 128 7.1, 194 Atmos 5.1.2, 192 7.1.4, …. */
+    val layoutFamily: Int get() = layoutTag ushr 16
+
+    /** Atmos 5.1.2: L R C LFE Ls Rs Vhl Vhr, which is Android's 5.1.2 order already. */
+    val isFiveOneTwo: Boolean get() = channels == 8 && layoutFamily == 194
 
     val sampleRate: Int
     val channels: Int
     val framesPerPacket: Int
+    val layoutTag: Int
 
     init {
         val info = nativeInfo(handle)
         sampleRate = info.getOrElse(0) { 0 }
         channels = info.getOrElse(1) { 0 }
         framesPerPacket = info.getOrElse(2) { 0 }
+        layoutTag = info.getOrElse(3) { 0 }
     }
 
     /** Decodes [packet] into [out] (at least 1024 × [channels]); the frames written, or a negative error. */
@@ -42,7 +47,7 @@ class ApacDecoder private constructor(private var handle: Long, val note: String
         fun open(cookie: ByteArray): ApacDecoder? {
             if (!available) return null
             val handle = nativeOpen(cookie)
-            return if (handle == 0L) null else ApacDecoder(handle, runCatching { nativeLastError() }.getOrDefault(""))
+            return if (handle == 0L) null else ApacDecoder(handle)
         }
 
         /** Candidate (offset, length, channels) of a magic cookie inside [data], from the first [maxOffset] bytes. */
