@@ -14,18 +14,20 @@ class ApapTlvTest {
         assertArrayEquals(byteArrayOf(66), tlv.value(2))
         assertArrayEquals(cookie, tlv.value(ApapTlv.COOKIE))
         assertArrayEquals(byteArrayOf(7, 8, 9), tlv.accessUnit)
-        assertEquals("2:1 18:130 au=3", tlv.summary())
+        assertEquals("2:1=66 18:130 au=3", tlv.summary())
     }
 
     @Test fun aLengthPastTheEndIsNoList() {
         assertNull(ApapTlv.parse(byteArrayOf(5, 40, 1, 2)))
     }
 
-    @Test fun aDapaBoxAlsoOffersItsBody() {
+    @Test fun aDapaBoxAlsoOffersItsTagAndBody() {
         val box = byteArrayOf(0, 0, 0, 12) + "dapa".toByteArray() + byteArrayOf(1, 2, 3, 4)
         val candidates = ApapTlv.cookieCandidates(box)
-        assertEquals(2, candidates.size)
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), candidates[1])
+        // the value (which is also the box from its size field), from the tag, after the tag
+        assertEquals(3, candidates.size)
+        assertArrayEquals("dapa".toByteArray() + byteArrayOf(1, 2, 3, 4), candidates[1])
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), candidates[2])
     }
 
     @Test fun openApapRejectsWhatDoesNotAuthenticate() {

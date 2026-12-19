@@ -85,7 +85,10 @@ class ApacPlayer(private val log: (String) -> Unit) {
         val value = tlv.value(com.shilapi.xcertplay.airplay.ApapTlv.COOKIE)
         if (value != null && !value.contentEquals(failedCookie) && (decoder == null || !value.contentEquals(cookie))) {
             decoder?.close(); decoder = null
-            for (candidate in com.shilapi.xcertplay.airplay.ApapTlv.cookieCandidates(value)) {
+            // The field as it is and around a 'dapa' tag, then any slice of it that parses as a configuration.
+            val candidates = com.shilapi.xcertplay.airplay.ApapTlv.cookieCandidates(value) +
+                ApacDecoder.findCookies(value, COOKIE_MAX_OFFSET).map { (o, l, _) -> value.copyOfRange(o, o + l) }
+            for (candidate in candidates) {
                 val next = ApacDecoder.open(candidate)
                 if (next != null) {
                     log("APAC player: cookie from field 18 (${candidate.size} bytes, ${hex(candidate, 16)}…): " +
@@ -146,7 +149,9 @@ class ApacPlayer(private val log: (String) -> Unit) {
         val packet = if (payloadOffset == 0) payload else payload.copyOfRange(minOf(payloadOffset, payload.size), payload.size)
         val frames = decoder.decode(packet, out)
         if (frames <= 0) {
-            if (failed++ < 5) log("APAC player: packet ${decoded + failed} did not decode ($frames ${ApacDecoder.lastError().take(100)})")
+            // The first error in full: an inactive feature (bwe2-unavailable, cac-unavailable) names itself there.
+            if (failed++ < 5) log("APAC player: packet ${decoded + failed} did not decode ($frames " +
+                "${ApacDecoder.lastError().take(if (failed == 1) 400 else 100)})")
             // The configuration may have changed inside the stream (a new track): look for the cookie again.
             if (++failedInRow >= FAILURES_BEFORE_RESEARCH) {
                 log("APAC player: $failedInRow packets in a row did not decode; looking for the cookie again")
