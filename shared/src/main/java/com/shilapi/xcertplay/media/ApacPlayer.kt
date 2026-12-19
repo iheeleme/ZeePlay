@@ -18,6 +18,8 @@ import kotlin.math.max
  * offset inside each payload where a packet decodes. Decoding and output run on their own thread; packets come in
  * at the buffered stream's pace. PCM goes out as a Float32 AudioTrack in the stream's channel count (5.1, 5.1.2,
  * 7.1, 7.1.4), in the stream's own channel order (the mapping to Android's is checked with the channel test).
+ * An ordinary track on the same stream carries an MPEG-4 ES descriptor in field 18 instead ([AacCookie]); its
+ * access units go to the platform AAC decoder ([ApapAacDecoder]) and out as 16-bit PCM.
  */
 class ApacPlayer(private val log: (String) -> Unit) {
     private val queue = LinkedBlockingQueue<ByteArray>(QUEUE_LIMIT)
@@ -62,6 +64,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
             summary()
             runCatching { track?.release() }
             decoder?.close()
+            aac?.close()
         }
     }
 
@@ -69,6 +72,10 @@ class ApacPlayer(private val log: (String) -> Unit) {
     private var tlvFailures = 0
     private var cookie: ByteArray? = null
     private var failedCookie: ByteArray? = null
+    private var aac: ApapAacDecoder? = null
+    private val pcm = ApapAacDecoder.ShortArrayBuilder()
+    private var aacDecoded = 0
+    private var aacFailed = 0
 
     /**
      * First as an APAP field list (cookie in field 18, the access unit after the list); when the payload does not
@@ -83,8 +90,26 @@ class ApacPlayer(private val log: (String) -> Unit) {
         }
         if (tlvLogged++ < 4) log("APAC player: fields ${tlv.summary()}")
         val value = tlv.value(com.shilapi.xcertplay.airplay.ApapTlv.COOKIE)
+        if (value != null && !value.contentEquals(cookie) && !value.contentEquals(failedCookie) &&
+            AacCookie.isEsDescriptor(value)) {
+            // An ordinary track on the same stream (19.12: after an Atmos track, an MPEG-4 ES descriptor).
+            decoder?.close(); decoder = null
+            aac?.close(); aac = null
+            val parsed = AacCookie.parse(value)
+            aac = parsed?.let { ApapAacDecoder.open(it, log) }
+            if (aac != null) cookie = value else {
+                failedCookie = value
+                log("APAC player: field 18 (${value.size} bytes, ${hex(value, 16)}…) is an ES descriptor without a " +
+                    "usable AAC configuration")
+            }
+        }
+        if (aac != null && (value == null || value.contentEquals(cookie))) {
+            playAac(tlv.accessUnit)
+            return
+        }
         if (value != null && !value.contentEquals(failedCookie) && (decoder == null || !value.contentEquals(cookie))) {
             decoder?.close(); decoder = null
+            aac?.close(); aac = null
             // The field as it is and around a 'dapa' tag, then any slice of it that parses as a configuration.
             val candidates = com.shilapi.xcertplay.airplay.ApapTlv.cookieCandidates(value) +
                 ApacDecoder.findCookies(value, COOKIE_MAX_OFFSET).map { (o, l, _) -> value.copyOfRange(o, o + l) }
@@ -174,15 +199,43 @@ class ApacPlayer(private val log: (String) -> Unit) {
             val c = i % decoder.channels
             peaks[c] = max(peaks[c], abs(out[i].toDouble()))
         }
-        track?.takeIf { it.channelCount != decoder.channels }?.let { it.release(); track = null }
+        track?.takeIf { it.channelCount != decoder.channels || it.audioFormat != AudioFormat.ENCODING_PCM_FLOAT }?.let { it.release(); track = null }
         val output = track ?: openTrack(decoder)?.also { track = it } ?: return
         if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
         output.write(out, 0, frames * decoder.channels, AudioTrack.WRITE_BLOCKING)
         if (decoded % SUMMARY_EVERY == 0) summary()
     }
 
-    private fun openTrack(decoder: ApacDecoder): AudioTrack? {
-        val mask = when (decoder.channels) {
+    private fun playAac(unit: ByteArray) {
+        val aac = aac ?: return
+        pcm.clear()
+        val shorts = aac.decode(unit, pcm)
+        if (shorts < 0) {
+            if (aacFailed++ < 5) log("APAC player: AAC unit ${aacDecoded + aacFailed} did not decode (${unit.size} bytes)")
+            return
+        }
+        if (shorts == 0) return
+        aacDecoded++
+        val channels = aac.outputChannels
+        if (peaks.size != channels) peaks = DoubleArray(channels)
+        for (i in 0 until shorts) {
+            val c = i % channels
+            peaks[c] = max(peaks[c], abs(pcm.data[i] / 32768.0))
+        }
+        track?.takeIf { it.channelCount != channels || it.audioFormat != AudioFormat.ENCODING_PCM_16BIT }
+            ?.let { it.release(); track = null }
+        val output = track ?: openTrack(channels, aac.outputRate, AudioFormat.ENCODING_PCM_16BIT)?.also { track = it } ?: return
+        if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
+        output.write(pcm.data, 0, shorts, AudioTrack.WRITE_BLOCKING)
+        if (aacDecoded % SUMMARY_EVERY == 0) summary()
+    }
+
+    private fun openTrack(decoder: ApacDecoder): AudioTrack? =
+        openTrack(decoder.channels, decoder.sampleRate, AudioFormat.ENCODING_PCM_FLOAT)
+
+    private fun openTrack(channels: Int, sampleRate: Int, encoding: Int): AudioTrack? {
+        val mask = when (channels) {
+            1 -> AudioFormat.CHANNEL_OUT_MONO
             2 -> AudioFormat.CHANNEL_OUT_STEREO
             6 -> AudioFormat.CHANNEL_OUT_5POINT1
             8 -> if (Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_5POINT1POINT2 else AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
@@ -190,19 +243,19 @@ class ApacPlayer(private val log: (String) -> Unit) {
             else -> 0
         }
         if (mask == 0) {
-            log("APAC player: no output for ${decoder.channels} channels")
+            log("APAC player: no output for $channels channels")
             return null
         }
         return runCatching {
-            val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                .setSampleRate(decoder.sampleRate).setChannelMask(mask).build()
+            val format = AudioFormat.Builder().setEncoding(encoding)
+                .setSampleRate(sampleRate).setChannelMask(mask).build()
             val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-            val bytes = decoder.sampleRate / 2 * decoder.channels * 4
+            val bytes = sampleRate / 2 * channels * (if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2)
             AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
                 .setBufferSizeInBytes(bytes).setTransferMode(AudioTrack.MODE_STREAM).build().also {
                     it.play()
-                    log("APAC player: output ${decoder.channels} ch mask=0x${Integer.toHexString(mask)} " +
+                    log("APAC player: output $channels ch ${if (encoding == AudioFormat.ENCODING_PCM_FLOAT) "float" else "pcm16"} $sampleRate Hz mask=0x${Integer.toHexString(mask)} " +
                         "routed=${it.routedDevice?.let { d -> "${d.type}/${d.address}" }}")
                 }
         }.onFailure { log("APAC player: output failed ${it.javaClass.simpleName} ${it.message?.take(80)}") }.getOrNull()
@@ -210,7 +263,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
 
     private fun summary() {
         val levels = peaks.joinToString(" ") { if (it <= 0.0) "-inf" else "%.0f".format(20 * log10(it)) }
-        log("APAC player: decoded=$decoded failed=$failed dropped=$dropped peak dBFS per channel=[$levels]")
+        log("APAC player: decoded=$decoded failed=$failed aac=$aacDecoded/$aacFailed dropped=$dropped peak dBFS per channel=[$levels]")
         peaks.fill(0.0)
     }
 
