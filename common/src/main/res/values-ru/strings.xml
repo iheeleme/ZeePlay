@@ -1044,8 +1044,8 @@
     <string name="settings_zeekr_apac_offer_off">Выкл.</string>
     <string name="settings_zeekr_apac_offer_mask">Форматы 65, 66 широкой битовой маской</string>
     <string name="settings_zeekr_apac_offer_list">Форматы 65, 66 списком индексов</string>
-    <string name="settings_zeekr_apac_offer_list_51">Формат 65 (5.1) списком индексов</string>
-    <string name="settings_zeekr_apac_offer_list_714">Форматы 68 (7.1.4), 65 списком индексов</string>
+    <string name="settings_zeekr_apac_offer_list_71">Формат 67 (7.1) списком индексов</string>
+    <string name="settings_zeekr_apac_offer_list_714">Форматы 68 (7.1.4), 67 списком индексов</string>
     <string name="settings_zeekr_apac_offer_description">Предлагает iPhone Dolby Atmos / пространственный звук (APAC) для музыки в одной из двух возможных форм и записывает в лог его ответ. Ничего не декодируется: поток в этом формате сохраняется в файл и не звучит, поэтому музыка может молчать, пока режим включён. Сессия переподключится.</string>
     <string name="settings_zeekr_hud_content_description">На HUD карта CarPlay (рисует iPhone) только во время ведения по маршруту, в окне карты штатной навигации; стрелку и расстояние до манёвра машина рисует сама по данным ZeePlay. В режиме AR-HUD карта переходит в окно AR.</string>
     <string name="settings_zeekr_cluster_map_description">Показывает карту CarPlay с iPhone на приборной панели.</string>

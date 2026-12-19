@@ -113,18 +113,20 @@ class ApacPlayer(private val log: (String) -> Unit) {
             // The field as it is and around a 'dapa' tag, then any slice of it that parses as a configuration.
             val candidates = com.shilapi.xcertplay.airplay.ApapTlv.cookieCandidates(value) +
                 ApacDecoder.findCookies(value, COOKIE_MAX_OFFSET).map { (o, l, _) -> value.copyOfRange(o, o + l) }
+            var firstError: String? = null
             for (candidate in candidates) {
                 val next = ApacDecoder.open(candidate)
+                if (next == null && firstError == null) firstError = ApacDecoder.lastError()
                 if (next != null) {
                     log("APAC player: cookie from field 18 (${candidate.size} bytes, ${hex(candidate, 16)}…): " +
-                        "${next.channels} ch ${next.sampleRate} Hz")
+                        "${next.channels} ch ${next.sampleRate} Hz${if (next.note.isEmpty()) "" else "; ${next.note}"}")
                     decoder = next; cookie = value; payloadOffset = 0
                     break
                 }
             }
             if (decoder == null) failedCookie = value
             if (decoder == null) log("APAC player: field 18 (${value.size} bytes, ${hex(value, 16)}…) is not an APAC " +
-                "cookie: ${ApacDecoder.lastError().take(300)}")
+                "cookie: ${(firstError ?: ApacDecoder.lastError()).take(300)}")
         }
         if (decoder != null) play(tlv.accessUnit)
     }
@@ -186,10 +188,12 @@ class ApacPlayer(private val log: (String) -> Unit) {
         }
         failedInRow = 0
         decoded++
-        // 7.1.4: APAC carries the side pair before the rear pair; Android's 7.1.4 (like mapac's WAV export, which
-        // reorders [0,1,2,3,6,7,4,5,8..11]) has the rear pair first.
-        if (decoder.channels == 12) for (f in 0 until frames) {
-            val o = f * 12
+        // 7.1 and 7.1.4: APAC carries the side pair (Ls Rs) before the rear pair (Rls Rrs); Android's 7.1 and 7.1.4
+        // (like mapac's WAV export, which reorders [0,1,2,3,6,7,4,5,…]) have the rear pair first. 5.1.2 comes out
+        // L R C LFE Ls Rs Ltf Rtf, which is Android's order already.
+        val n = decoder.channels
+        if (n == 12 || (n == 8 && !decoder.isFiveOneTwo)) for (f in 0 until frames) {
+            val o = f * n
             val s0 = out[o + 4]; val s1 = out[o + 5]
             out[o + 4] = out[o + 6]; out[o + 5] = out[o + 7]
             out[o + 6] = s0; out[o + 7] = s1

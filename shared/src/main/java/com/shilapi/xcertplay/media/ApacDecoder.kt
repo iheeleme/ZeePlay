@@ -10,7 +10,10 @@ import java.io.Closeable
  * The library is only in builds made with -Papac=true (it needs Rust and cargo-ndk); [available] is false
  * otherwise, and nothing else in the app depends on it.
  */
-class ApacDecoder private constructor(private var handle: Long) : Closeable {
+class ApacDecoder private constructor(private var handle: Long, val note: String) : Closeable {
+    /** 5.1.2 opened as the 7.1 family (the same elements): L R C LFE Ls Rs and the top pair, Android's 5.1.2 order. */
+    val isFiveOneTwo: Boolean get() = channels == 8 && note.contains("family 194")
+
     val sampleRate: Int
     val channels: Int
     val framesPerPacket: Int
@@ -39,7 +42,7 @@ class ApacDecoder private constructor(private var handle: Long) : Closeable {
         fun open(cookie: ByteArray): ApacDecoder? {
             if (!available) return null
             val handle = nativeOpen(cookie)
-            return if (handle == 0L) null else ApacDecoder(handle)
+            return if (handle == 0L) null else ApacDecoder(handle, runCatching { nativeLastError() }.getOrDefault(""))
         }
 
         /** Candidate (offset, length, channels) of a magic cookie inside [data], from the first [maxOffset] bytes. */

@@ -1132,8 +1132,8 @@
     <string name="settings_zeekr_apac_offer_off">Off</string>
     <string name="settings_zeekr_apac_offer_mask">Formats 65, 66 as a wide bitmask</string>
     <string name="settings_zeekr_apac_offer_list">Formats 65, 66 as an index list</string>
-    <string name="settings_zeekr_apac_offer_list_51">Format 65 (5.1) as an index list</string>
-    <string name="settings_zeekr_apac_offer_list_714">Formats 68 (7.1.4), 65 as an index list</string>
+    <string name="settings_zeekr_apac_offer_list_71">Format 67 (7.1) as an index list</string>
+    <string name="settings_zeekr_apac_offer_list_714">Formats 68 (7.1.4), 67 as an index list</string>
     <string name="settings_zeekr_apac_offer_description">Offers Dolby Atmos / spatial audio (APAC) for music in one of two candidate forms and logs what the iPhone answers. Nothing is decoded: a stream the iPhone opens in that format is saved to a file and stays silent, so music may be quiet until this is off. Reconnects the session.</string>
     <string name="settings_zeekr_hud_content_description">The HUD shows the CarPlay map (drawn by the iPhone) only while CarPlay is guiding, in the stock navigation\'s map window; the car draws its own turn arrow and distance from ZeePlay\'s guidance. In AR-HUD mode the map moves to the AR window.</string>
     <string name="settings_zeekr_cluster_map_description">Shows the iPhone\'s CarPlay map on the instrument-cluster display.</string>

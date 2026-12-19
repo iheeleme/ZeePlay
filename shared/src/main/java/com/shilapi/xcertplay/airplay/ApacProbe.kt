@@ -16,9 +16,9 @@ object ApacProbe {
     const val WIDE_MASK = 1
     /** audioOutputFormats unchanged, plus a list of format indices in audioOutputFormatsExtended. */
     const val INDEX_LIST = 2
-    /** Only 65 (APAC 5.1): mapac does not decode 5.1.2, which the iPhone chose from 66, 65 (19.12). */
-    const val INDEX_LIST_51 = 3
-    /** 68 (APAC 7.1.4 in catplay's list; unconfirmed) before 65: the car plays 7.1.4 and mapac decodes it. */
+    /** 67 (7.1, unconfirmed): its layout family is one mapac takes as it is. (5.1, 65, has a family it rejects.) */
+    const val INDEX_LIST_71 = 3
+    /** 68 (7.1.4, unconfirmed) before 67: the car's own layout, a family mapac takes as it is. */
     const val INDEX_LIST_714 = 4
     const val LAST_MODE = INDEX_LIST_714
 
@@ -37,12 +37,12 @@ object ApacProbe {
 
     /** The spatial indices a mode offers, preferred first. */
     fun candidates(mode: Int): List<Int> = when (mode) {
-        INDEX_LIST_51 -> listOf(65)
-        INDEX_LIST_714 -> listOf(68, 65)
+        INDEX_LIST_71 -> listOf(67)
+        INDEX_LIST_714 -> listOf(68, 67)
         else -> CANDIDATE_INDICES
     }
 
-    fun isIndexList(mode: Int) = mode == INDEX_LIST || mode == INDEX_LIST_51 || mode == INDEX_LIST_714
+    fun isIndexList(mode: Int) = mode == INDEX_LIST || mode == INDEX_LIST_71 || mode == INDEX_LIST_714
 
     /** The index list for an index-list mode: its candidates, then the index of [base]'s lowest format bit. */
     fun indexList(base: Int, mode: Int = INDEX_LIST): List<Int> = candidates(mode) + Integer.numberOfTrailingZeros(base)
