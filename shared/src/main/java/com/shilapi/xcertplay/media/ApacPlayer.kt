@@ -211,7 +211,8 @@ class ApacPlayer(private val log: (String) -> Unit) {
             val c = i % decoder.channels
             peaks[c] = max(peaks[c], abs(out[i].toDouble()))
         }
-        track?.takeIf { it.channelCount != decoder.channels || it.audioFormat != AudioFormat.ENCODING_PCM_FLOAT }?.let { it.release(); track = null }
+        track?.takeIf { it.channelCount != decoder.channels || it.audioFormat != AudioFormat.ENCODING_PCM_FLOAT ||
+            trackFiveOneTwo != decoder.isFiveOneTwo }?.let { it.release(); track = null }
         val output = track ?: openTrack(decoder)?.also { track = it } ?: return
         if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
         output.write(out, 0, frames * decoder.channels, AudioTrack.WRITE_BLOCKING)
@@ -242,15 +243,22 @@ class ApacPlayer(private val log: (String) -> Unit) {
         if (aacDecoded % SUMMARY_EVERY == 0) summary()
     }
 
-    private fun openTrack(decoder: ApacDecoder): AudioTrack? =
-        openTrack(decoder.channels, decoder.sampleRate, AudioFormat.ENCODING_PCM_FLOAT)
+    private var trackFiveOneTwo = false
 
-    private fun openTrack(channels: Int, sampleRate: Int, encoding: Int): AudioTrack? {
+    private fun openTrack(decoder: ApacDecoder): AudioTrack? =
+        openTrack(decoder.channels, decoder.sampleRate, AudioFormat.ENCODING_PCM_FLOAT, decoder.isFiveOneTwo)
+            .also { trackFiveOneTwo = decoder.isFiveOneTwo }
+
+    private fun openTrack(channels: Int, sampleRate: Int, encoding: Int, fiveOneTwo: Boolean = false): AudioTrack? {
+        if (encoding != AudioFormat.ENCODING_PCM_FLOAT) trackFiveOneTwo = false
+        // 8 channels are 7.1 (family 128, index 67) or Atmos 5.1.2 (194, index 66). 20.12: 7.1 went out with the
+        // 5.1.2 mask, so its rear pair was played as the top pair.
         val mask = when (channels) {
             1 -> AudioFormat.CHANNEL_OUT_MONO
             2 -> AudioFormat.CHANNEL_OUT_STEREO
             6 -> AudioFormat.CHANNEL_OUT_5POINT1
-            8 -> if (Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_5POINT1POINT2 else AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
+            8 -> if (fiveOneTwo && Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_5POINT1POINT2
+                else AudioFormat.CHANNEL_OUT_7POINT1_SURROUND
             12 -> if (Build.VERSION.SDK_INT >= 32) AudioFormat.CHANNEL_OUT_7POINT1POINT4 else 0
             else -> 0
         }
