@@ -328,7 +328,8 @@ class SettingsBackupCodecTest {
         // A wrong type must never be stored: getBoolean / getInt would throw ClassCastException.
         assertFalse(prefs("xcertplay_airplay").contains("hevc_enabled"))
         assertFalse(prefs("xcertplay_airplay").contains("display_fps"))
-        assertFalse(AirPlayPersistence.loadHevcEnabled(context))
+        // Nothing stored: the edition's default (on in the Zeekr edition, off elsewhere).
+        assertEquals(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR, AirPlayPersistence.loadHevcEnabled(context))
         assertEquals(defaultFps, AirPlayPersistence.loadFps(context))
     }
 

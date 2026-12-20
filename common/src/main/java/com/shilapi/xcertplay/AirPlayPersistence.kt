@@ -207,9 +207,10 @@ object AirPlayPersistence {
             .apply()
     }
 
+    // Zeekr: HEVC (efficient video) on by default; H.264 elsewhere for the widest head-unit compatibility.
     fun loadHevcEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_HEVC_ENABLED, false)
+            .getBoolean(KEY_HEVC_ENABLED, com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
 
     fun loadVideoUseIphoneNetwork(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
