@@ -40,7 +40,14 @@ class ApacPlayer(private val log: (String) -> Unit) {
         if (!queue.offer(payload)) dropped++
     }
 
-    fun pause() = runCatching { track?.pause(); track?.flush() }
+    /**
+     * The buffered stream stopped its output (a pause, a flush for a track change or a seek): drop what is queued
+     * here too, or up to a second of the old position plays before the new one.
+     */
+    fun pause() {
+        queue.clear()
+        runCatching { track?.pause(); track?.flush() }
+    }
 
     fun stop() {
         running = false
@@ -104,7 +111,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
             }
         }
         if (aac != null && (value == null || value.contentEquals(cookie))) {
-            playAac(tlv.accessUnit)
+            if (tlv.accessUnit.isNotEmpty()) playAac(tlv.accessUnit)
             return
         }
         if (value != null && !value.contentEquals(failedCookie) && (decoder == null || !value.contentEquals(cookie))) {
@@ -128,7 +135,8 @@ class ApacPlayer(private val log: (String) -> Unit) {
             if (decoder == null) log("APAC player: field 18 (${value.size} bytes, ${hex(value, 16)}…) is not an APAC " +
                 "cookie: ${(firstError ?: ApacDecoder.lastError()).take(300)}")
         }
-        if (decoder != null) play(tlv.accessUnit)
+        // The first packets after a start carry the field list with no access unit (au=0, 20.12); nothing to decode.
+        if (decoder != null && tlv.accessUnit.isNotEmpty()) play(tlv.accessUnit)
     }
 
     /** Cookies found so far: the bytes, the payload they came in and what followed them there. */

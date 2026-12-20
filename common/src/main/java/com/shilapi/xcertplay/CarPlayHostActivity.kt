@@ -996,7 +996,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         nightSchedule = AirPlayPersistence.loadCarPlayNightSchedule(this)
         nightModeController.configure(
             carPlayNightMode,
-            nightModeOrNull(resources.configuration.uiMode) ?: false,
+            systemNightNow(),
             ambientLightThreshold,
             ambientDelaySeconds,
             nightSchedule,
@@ -1282,7 +1282,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         val savedThreshold = AirPlayPersistence.loadAmbientLightThreshold(this)
         val savedDelay = AirPlayPersistence.loadAmbientDelaySeconds(this)
         val savedSchedule = AirPlayPersistence.loadCarPlayNightSchedule(this)
-        val systemNight = nightModeOrNull(resources.configuration.uiMode) ?: false
+        val systemNight = systemNightNow()
         if (savedNightMode != carPlayNightMode || savedThreshold != ambientLightThreshold ||
             savedDelay != ambientDelaySeconds || savedSchedule != nightSchedule) {
             carPlayNightMode = savedNightMode
@@ -5985,6 +5985,26 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     /** Zeekr: the theme the last configuration callback gave; see [refreshConfiguration]. */
     private var lastCallbackNight: Boolean? = null
+
+    /**
+     * The system's day/night for the night-mode controller. On Zeekr the last configuration callback wins over the
+     * activity's resources: on 20.12, coming back to the projection a minute after the car turned light, onResume
+     * read the resources' stale dark and turned CarPlay dark again until the settings screen was opened.
+     */
+    private fun systemNightNow(): Boolean {
+        val read = nightModeOrNull(resources.configuration.uiMode)
+        val callback = lastCallbackNight
+        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR && callback != null) {
+            if (read != null && read != callback && !resumeDisagreementLogged) {
+                resumeDisagreementLogged = true
+                appendLog("THEME_DIAGNOSTIC resume read ${if (read) "dark" else "light"} against the last " +
+                    "configuration callback (${if (callback) "dark" else "light"}); the callback is followed")
+            }
+            return callback
+        }
+        return read ?: false
+    }
+    private var resumeDisagreementLogged = false
     private var pollDisagreementLogged = false
 
     private fun refreshConfiguration(

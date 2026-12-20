@@ -36,6 +36,14 @@ internal class BufferedAudioStream(
 ) : Closeable {
     internal class Frame(val sequence: Int, val timestamp: Long, val rtp: ByteArray)
 
+    internal val sampleRate: Int get() = format.sampleRate
+
+    /**
+     * Whether the frames' timestamps are the low 32 bits of the APAP media time (the experimental APAC path, where
+     * [probe] is set), so a media time in SETRATE or FLUSHBUFFERED names a frame. Plain RTP keeps rtpTime only.
+     */
+    internal val mediaTimeline: Boolean get() = probe != null
+
     private val id = AudioStreamId(format.payloadType, format.audioType)
     private val closed = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
@@ -503,6 +511,16 @@ internal class BufferedAudioStream(
 
         internal fun millisToNtp(millis: Long): BigInteger =
             BigInteger.valueOf(millis).shiftLeft(32).divide(BigInteger.valueOf(1000))
+
+        /** A media time ([value] in [scale] units per second) as a 32-bit RTP timestamp at [sampleRate]; null without one. */
+        internal fun mediaTimeToRtp(value: Any?, scale: Any?, sampleRate: Int): Long? {
+            val v = (value as? Number)?.toLong() ?: return null
+            val s = (scale as? Number)?.toLong()?.takeIf { it > 0 } ?: return null
+            val samples = if (s == sampleRate.toLong()) v
+                else BigInteger.valueOf(v).multiply(BigInteger.valueOf(sampleRate.toLong()))
+                    .divide(BigInteger.valueOf(s)).toLong()
+            return samples and U32
+        }
 
         /** Whether RTP timestamp [a] comes before [b], across the 32-bit wrap. */
         internal fun before(a: Long, b: Long): Boolean = ((a - b) and U32) >= 0x8000_0000L

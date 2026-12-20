@@ -441,7 +441,13 @@ class CarPlayMediaEngine(
         body: Map<String, Any?>,
     ): Map<String, Any?>? {
         val buffered = synchronized(bufferedOwnershipLock) { bufferedStreams[session]?.stream } ?: return null
+        // An APAP stream's SETRATE names the start as media time, not rtpTime (20.12: {mediaTimeScale=48000,
+        // mediaTimeValue=…, rate=1}; the first of a session in 6 MHz units). Without it the start fell back to the
+        // old track's position, and every new-track frame "before" that in 32-bit order was dropped: after a track
+        // change or a seek the music stopped until a SETRATE happened to land after it.
         val rtpTime = (body["rtpTime"] as? Number)?.toLong()
+            ?: if (!buffered.mediaTimeline) null
+            else BufferedAudioStream.mediaTimeToRtp(body["mediaTimeValue"], body["mediaTimeScale"], buffered.sampleRate)
         val rate = when ((body["rate"] as? Number)?.toDouble()) {
             0.0 -> 0
             1.0 -> 1
@@ -458,6 +464,8 @@ class CarPlayMediaEngine(
                 // RTP clock more than half the 32-bit range ahead (#1031). Either value on its
                 // own still flushes; only a body naming neither is ignored, as before.
                 val untilTs = (body["flushUntilTS"] as? Number)?.toLong()
+                    ?: if (!buffered.mediaTimeline) null else BufferedAudioStream.mediaTimeToRtp(
+                        body["flushUntilMediaTimeValue"], body["flushUntilMediaTimeScale"], buffered.sampleRate)
                 val untilSeq = (body["flushUntilSeq"] as? Number)?.toLong()
                 if (untilTs != null || untilSeq != null) buffered.flush(untilTs, untilSeq)
                 null
