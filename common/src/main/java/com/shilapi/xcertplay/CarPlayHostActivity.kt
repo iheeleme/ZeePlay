@@ -5986,25 +5986,30 @@ open class CarPlayHostActivity : ComponentActivity() {
     /** Zeekr: the theme the last configuration callback gave; see [refreshConfiguration]. */
     private var lastCallbackNight: Boolean? = null
 
-    /**
-     * The system's day/night for the night-mode controller. On Zeekr the last configuration callback wins over the
-     * activity's resources: on 20.12, coming back to the projection a minute after the car turned light, onResume
-     * read the resources' stale dark and turned CarPlay dark again until the settings screen was opened.
-     */
+    /** The system's day/night for the night-mode controller (the activity's resources); on Zeekr also logged. */
     private fun systemNightNow(): Boolean {
         val read = nightModeOrNull(resources.configuration.uiMode)
-        val callback = lastCallbackNight
-        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR && callback != null) {
-            if (read != null && read != callback && !resumeDisagreementLogged) {
-                resumeDisagreementLogged = true
-                appendLog("THEME_DIAGNOSTIC resume read ${if (read) "dark" else "light"} against the last " +
-                    "configuration callback (${if (callback) "dark" else "light"}); the callback is followed")
-            }
-            return callback
+        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) {
+            appendLog("THEME_DIAGNOSTIC resume resources=${read?.let { if (it) "dark" else "light" }} last callback=" +
+                "${lastCallbackNight?.let { if (it) "dark" else "light" }} UI mode service=" +
+                (uiModeServiceNight()?.let { if (it) "dark" else "light" } ?: "auto/unknown"))
         }
         return read ?: false
     }
-    private var resumeDisagreementLogged = false
+
+    /**
+     * The night mode the car set on the UI mode service (MODE_NIGHT_YES/NO), or null when it is automatic, custom
+     * or unreadable. Diagnostic for now: on this car both other sources went stale (19.12 the activity's resources
+     * kept light after the car turned dark; 20.12 a callback on returning from the settings brought the old light
+     * while the car stayed dark), and the service may be the one that holds the real setting.
+     */
+    private fun uiModeServiceNight(): Boolean? = runCatching {
+        when ((getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).nightMode) {
+            android.app.UiModeManager.MODE_NIGHT_YES -> true
+            android.app.UiModeManager.MODE_NIGHT_NO -> false
+            else -> null
+        }
+    }.getOrNull()
     private var pollDisagreementLogged = false
 
     private fun refreshConfiguration(
@@ -6019,6 +6024,14 @@ open class CarPlayHostActivity : ComponentActivity() {
         // switched to dark, the poll read the activity's resources as light and turned CarPlay back to day while
         // the car stayed dark (18.12). Once a callback has given the theme, a poll that disagrees is not followed.
         val polledNight = nightModeOrNull(newConfig.uiMode)
+        // Zeekr, diagnostic: what the UI mode service holds when a callback arrives. 20.12: back from the settings
+        // screen a callback brought the old light while the car (and the resources) stayed dark; whether the
+        // service can tell the stale source from the real one is to be seen before it decides anything.
+        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR && source == ThemeModeDiagnostics.Source.CALLBACK) {
+            appendLog("THEME_DIAGNOSTIC callback ${polledNight?.let { if (it) "dark" else "light" }} resources=" +
+                "${nightModeOrNull(resources.configuration.uiMode)?.let { if (it) "dark" else "light" }} " +
+                "UI mode service=${uiModeServiceNight()?.let { if (it) "dark" else "light" } ?: "auto/unknown"}")
+        }
         if (source == ThemeModeDiagnostics.Source.CALLBACK) lastCallbackNight = polledNight
         // Not only the poll: on 19.12 the window-focus refresh read the same stale light and switched back too.
         if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR &&
