@@ -3,16 +3,13 @@ package com.shilapi.xcertplay.airplay
 import java.io.Closeable
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileOutputStream
 
 /**
  * Experimental (Zeekr): what a buffered stream (103) carries when the iPhone chose a spatial (APAC) format. Nothing
  * is played. The first frames go to the session log in full enough to find the stream's configuration without
- * pulling a file (the first [FIRST_FRAME_BYTES] bytes of frame 1, [HEAD_BYTES] of the next ones); all frames go
- * to [directory] for mapac on a computer.
- *
- * File: "XCAPAC01", then per frame: int32 wire length, int32 decrypted length (-1 when the frame did not open),
- * the 12-byte RTP header and the decrypted payload, or the wire bytes when it did not open.
+ * pulling a file (the first [FIRST_FRAME_BYTES] bytes of frame 1, [HEAD_BYTES] of the next ones). Since 20.12 no
+ * frames go to a file; old captures ("apac-103-*.bin", "XCAPAC01" then per frame wire length, decrypted length,
+ * RTP header and payload) are removed from [directory].
  */
 internal class ApacCapture(directory: File?, private val log: (String) -> Unit) : Closeable {
     private val output: DataOutputStream?
@@ -25,11 +22,12 @@ internal class ApacCapture(directory: File?, private val log: (String) -> Unit) 
     private var maxPayload = 0
 
     init {
-        val dir = directory?.takeIf { it.isDirectory || it.mkdirs() }
-        file = dir?.let { File(it, "apac-103-${System.currentTimeMillis()}.bin") }
-        output = file?.let { runCatching { DataOutputStream(FileOutputStream(it).buffered()) }.getOrNull() }
-        output?.write("XCAPAC01".toByteArray(Charsets.US_ASCII))
-        log("APAC probe: buffered APAC accepted, capture ${file?.name ?: "unavailable"}; not played; " +
+        // No file any more (20.12): APAC plays, and a capture per session (up to 48 MB) filled the storage. The first
+        // frames still go to the session log; captures left by earlier builds are removed.
+        file = null
+        output = null
+        directory?.listFiles { f -> f.name.startsWith("apac-103-") && f.name.endsWith(".bin") }?.forEach { it.delete() }
+        log("APAC probe: buffered APAC accepted, no capture file; " +
             "decoder library ${if (com.shilapi.xcertplay.media.ApacDecoder.available) "loaded" else "absent"}")
     }
 

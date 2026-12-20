@@ -261,8 +261,8 @@ class CarPlayMediaEngine(
             )
         }
 
-        val capture = (if (apacOnly) apacCaptureDirectory ?: audioCaptureDirectory else audioCaptureDirectory)
-            ?.let { AudioPacketCapture(it, type) }
+        // A wide format on the realtime stream is no longer captured to a file (20.12: captures filled the storage).
+        val capture = audioCaptureDirectory?.let { AudioPacketCapture(it, type) }
         if (apacOnly && capture != null) session.logDebug("APAC probe: capturing to ${capture.file.name}")
         var apacPackets = 0
         if (capture != null) audioCaptures[streamKey] = capture

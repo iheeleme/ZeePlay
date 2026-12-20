@@ -62,8 +62,10 @@ class ApacProbeTest {
         assertFalse(ApacProbe.isSpatialChoice(mapOf("audioFormat" to 0x800000L, "audioFormatIndex" to 0x17L, "packetFormatAPAP" to false)))
     }
 
-    @Test fun captureLogsTheFirstFramesAndWritesThem() {
+    @Test fun captureLogsTheFirstFramesWritesNoFileAndClearsOldOnes() {
         val dir = java.nio.file.Files.createTempDirectory("apac").toFile()
+        val old = java.io.File(dir, "apac-103-1.bin").apply { writeBytes(ByteArray(10)) }
+        val other = java.io.File(dir, "keep.txt").apply { writeText("x") }
         val lines = mutableListOf<String>()
         val capture = ApacCapture(dir, lines::add)
         val rtp = ByteArray(12) { 0x80.toByte() } + byteArrayOf(1, 2, 3)
@@ -72,8 +74,9 @@ class ApacProbeTest {
         capture.close()
         assertTrue(lines.any { it.contains("frame #1") && it.contains("plen=3") && it.contains("data=010203") })
         assertTrue(lines.any { it.contains("frame #2") && it.contains("did not open") && it.contains("data=0909") })
-        val bytes = capture.file!!.readBytes()
-        assertEquals("XCAPAC01", String(bytes, 0, 8, Charsets.US_ASCII))
-        assertEquals(8 + (8 + 15) + (8 + 2), bytes.size)
+        assertEquals(null, capture.file)
+        assertFalse(old.exists())
+        assertTrue(other.exists())
+        assertEquals(listOf("keep.txt"), dir.list()!!.toList())
     }
 }
