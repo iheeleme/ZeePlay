@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "apac-cac"
 version = "0.4.0"
-source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=1430471a31771ce255c611b417640564e37fe845#1430471a31771ce255c611b417640564e37fe845"
+source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=d5b6209b4556f106b7b4f08d3d61add8a8035eb8#d5b6209b4556f106b7b4f08d3d61add8a8035eb8"
 dependencies = [
  "serde",
  "serde_json",
@@ -14,7 +14,7 @@ dependencies = [
 [[package]]
 name = "apac-core"
 version = "0.4.0"
-source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=1430471a31771ce255c611b417640564e37fe845#1430471a31771ce255c611b417640564e37fe845"
+source = "git+https://github.com/nobleKr/MacinDecode-APAC-Core?rev=d5b6209b4556f106b7b4f08d3d61add8a8035eb8#d5b6209b4556f106b7b4f08d3d61add8a8035eb8"
 dependencies = [
  "apac-cac",
  "libm",
