@@ -408,7 +408,10 @@ internal class BufferedAudioStream(
     }
 
     override fun close() {
-        if (!closed.getAndSet(true)) onClose?.let { runCatching { it() } }
+        if (!closed.getAndSet(true)) {
+            log("Buffered audio: closed")
+            onClose?.let { runCatching { it() } }
+        }
         runCatching { server.close() }
         synchronized(lock) {
             // A second external closer must wait for the first one's sink cleanup, rather

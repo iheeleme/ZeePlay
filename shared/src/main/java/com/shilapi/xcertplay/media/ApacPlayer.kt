@@ -26,7 +26,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
     @Volatile private var running = true
     private var decoder: ApacDecoder? = null
     private var payloadOffset = 0
-    private var track: AudioTrack? = null
+    @Volatile private var track: AudioTrack? = null
     private var out = FloatArray(0)
     private var searched = 0
     private var decoded = 0
@@ -46,12 +46,31 @@ class ApacPlayer(private val log: (String) -> Unit) {
      */
     fun pause() {
         queue.clear()
-        runCatching { track?.pause(); track?.flush() }
+        releaseTrack()
     }
 
+    /**
+     * Stops the thread and releases the output from the caller's thread. The player thread may be inside a blocking
+     * write that an interrupt does not end (21.12: after a pause the write waited on a paused track; the stream's
+     * close never got a summary, and later sessions of the same process played fractions of a second or nothing
+     * until ZeePlay was restarted). Releasing the track ends that write.
+     */
     fun stop() {
         running = false
+        queue.clear()
         thread.interrupt()
+        releaseTrack()
+    }
+
+    /**
+     * Drops the output: a blocking write on it returns at once, and the next packet opens a new one. Used instead of
+     * pause and flush, which left the player thread blocked in write on a paused track with nobody to call play.
+     */
+    private fun releaseTrack() {
+        val old = track ?: return
+        track = null
+        runCatching { old.pause(); old.flush() }
+        runCatching { old.release() }
     }
 
     private fun run() {
@@ -69,7 +88,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
             log("APAC player: stopped (${error.javaClass.simpleName} ${error.message?.take(80)})")
         } finally {
             summary()
-            runCatching { track?.release() }
+            releaseTrack()
             decoder?.close()
             aac?.close()
         }
@@ -214,8 +233,7 @@ class ApacPlayer(private val log: (String) -> Unit) {
         track?.takeIf { it.channelCount != decoder.channels || it.audioFormat != AudioFormat.ENCODING_PCM_FLOAT ||
             trackFiveOneTwo != decoder.isFiveOneTwo }?.let { it.release(); track = null }
         val output = track ?: openTrack(decoder)?.also { track = it } ?: return
-        if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
-        output.write(out, 0, frames * decoder.channels, AudioTrack.WRITE_BLOCKING)
+        write(output) { it.write(out, 0, frames * decoder.channels, AudioTrack.WRITE_BLOCKING) }
         if (decoded % SUMMARY_EVERY == 0) summary()
     }
 
@@ -238,12 +256,20 @@ class ApacPlayer(private val log: (String) -> Unit) {
         track?.takeIf { it.channelCount != channels || it.audioFormat != AudioFormat.ENCODING_PCM_16BIT }
             ?.let { it.release(); track = null }
         val output = track ?: openTrack(channels, aac.outputRate, AudioFormat.ENCODING_PCM_16BIT)?.also { track = it } ?: return
-        if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
-        output.write(pcm.data, 0, shorts, AudioTrack.WRITE_BLOCKING)
+        write(output) { it.write(pcm.data, 0, shorts, AudioTrack.WRITE_BLOCKING) }
         if (aacDecoded % SUMMARY_EVERY == 0) summary()
     }
 
     private var trackFiveOneTwo = false
+
+    /** Plays and writes; a track released meanwhile by [pause] or [stop] only drops this packet. */
+    private inline fun write(output: AudioTrack, block: (AudioTrack) -> Int) {
+        val written = runCatching {
+            if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()
+            block(output)
+        }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
+        if (written < 0 && track === output) track = null
+    }
 
     private fun openTrack(decoder: ApacDecoder): AudioTrack? =
         openTrack(decoder.channels, decoder.sampleRate, AudioFormat.ENCODING_PCM_FLOAT, decoder.isFiveOneTwo)
