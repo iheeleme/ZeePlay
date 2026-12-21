@@ -5986,22 +5986,26 @@ open class CarPlayHostActivity : ComponentActivity() {
     /** Zeekr: the theme the last configuration callback gave; see [refreshConfiguration]. */
     private var lastCallbackNight: Boolean? = null
 
-    /** The system's day/night for the night-mode controller (the activity's resources); on Zeekr also logged. */
+    /**
+     * The system's day/night for the night-mode controller. On Zeekr the UI mode service's setting when it names day
+     * or night: 21.12, the three-finger settings swipe resumed with the resources' stale light while the callback and
+     * the service both said dark, and CarPlay turned light (15:09:11). Otherwise the activity's resources.
+     */
     private fun systemNightNow(): Boolean {
         val read = nightModeOrNull(resources.configuration.uiMode)
-        if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) {
-            appendLog("THEME_DIAGNOSTIC resume resources=${read?.let { if (it) "dark" else "light" }} last callback=" +
-                "${lastCallbackNight?.let { if (it) "dark" else "light" }} UI mode service=" +
-                (uiModeServiceNight()?.let { if (it) "dark" else "light" } ?: "auto/unknown"))
-        }
-        return read ?: false
+        if (!com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) return read ?: false
+        val service = uiModeServiceNight()
+        appendLog("THEME_DIAGNOSTIC resume resources=${read?.let { if (it) "dark" else "light" }} last callback=" +
+            "${lastCallbackNight?.let { if (it) "dark" else "light" }} UI mode service=" +
+            (service?.let { if (it) "dark" else "light" } ?: "auto/unknown") + if (service != null) "; service followed" else "")
+        return service ?: read ?: false
     }
 
     /**
      * The night mode the car set on the UI mode service (MODE_NIGHT_YES/NO), or null when it is automatic, custom
-     * or unreadable. Diagnostic for now: on this car both other sources went stale (19.12 the activity's resources
-     * kept light after the car turned dark; 20.12 a callback on returning from the settings brought the old light
-     * while the car stayed dark), and the service may be the one that holds the real setting.
+     * or unreadable. On this car both other sources went stale (19.12 the activity's resources kept light after the
+     * car turned dark; 20.12 a callback on returning from the settings brought the old light); on 21.12 the service
+     * matched every real switch, so on Zeekr it decides when it names day or night.
      */
     private fun uiModeServiceNight(): Boolean? = runCatching {
         when ((getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).nightMode) {
@@ -6033,6 +6037,18 @@ open class CarPlayHostActivity : ComponentActivity() {
                 "UI mode service=${uiModeServiceNight()?.let { if (it) "dark" else "light" } ?: "auto/unknown"}")
         }
         if (source == ThemeModeDiagnostics.Source.CALLBACK) lastCallbackNight = polledNight
+        // Zeekr: a configuration (callback, poll, focus) that disagrees with the UI mode service is stale; the
+        // service's own setting is applied instead. In every 21.12 sample the service matched the real theme.
+        val service = if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) uiModeServiceNight() else null
+        if (service != null && polledNight != null && polledNight != service) {
+            if (!pollDisagreementLogged) {
+                pollDisagreementLogged = true
+                appendLog("THEME_DIAGNOSTIC ${source.label} read ${if (polledNight) "dark" else "light"}, UI mode service " +
+                    "${if (service) "dark" else "light"}; the service is followed")
+            }
+            if (darkMode != service) nightModeController.systemChanged(service)
+            return
+        }
         // Not only the poll: on 19.12 the window-focus refresh read the same stale light and switched back too.
         if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR &&
             (source == ThemeModeDiagnostics.Source.POLL || source == ThemeModeDiagnostics.Source.WINDOW_FOCUS) &&
