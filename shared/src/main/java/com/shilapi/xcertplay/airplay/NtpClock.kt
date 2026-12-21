@@ -36,6 +36,9 @@ class NtpClock : Closeable {
     private var pendingT1: BigInteger? = null
     private var synced = false
 
+    /** Whether a timing exchange with the phone has set the clock; before that it runs on wall-clock NTP. */
+    val isSynced: Boolean get() = synchronized(clockLock) { synced }
+
     fun listen(): Int {
         check(!running.getAndSet(true)) { "NtpClock is already running" }
         val bound = DatagramSocket(null)

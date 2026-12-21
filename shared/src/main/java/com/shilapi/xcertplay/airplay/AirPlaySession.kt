@@ -159,6 +159,9 @@ class AirPlaySession(
 
     fun syncedNtp(): BigInteger = ntp.syncedNtp()
 
+    /** Whether the timing port has synced with the phone (see [NtpClock.isSynced]). */
+    val clockSynced: Boolean get() = ntp.isSynced
+
     internal fun logDebug(message: String) = debugLog(message)
 
     internal fun videoFrameRendered() {

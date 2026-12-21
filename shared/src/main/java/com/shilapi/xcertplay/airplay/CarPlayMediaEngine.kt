@@ -455,6 +455,10 @@ class CarPlayMediaEngine(
         }
         return when (method) {
             "SETRATE", "SETRATEANCHORTIME" -> {
+                // 21.12, 15:14: one session's anchors came out in wall-clock time (networkTimeSecs ~1.8e9, not the
+                // phone's ~4e5): the timing port never synced, and the phone sent almost nothing (0-376 kbit/s).
+                if (!session.clockSynced) session.logDebug("Buffered audio: $method before the timing clock synced; " +
+                    "the anchor is on the wall clock")
                 if (rate == null || rate !in 0..1) null else buffered.setRate(rtpTime, rate, session.syncedNtp())
             }
             "GETANCHOR" -> buffered.anchor(session.syncedNtp())
