@@ -74,6 +74,10 @@ internal class BufferedAudioStream(
     // base per track, the sequence runs through the whole session, so it stays meaningful
     // across a track change. Null when no flush has named one.
     private var flushUntilSeq: Long? = null
+    // For the log of an early pause only.
+    private var startedAtNs: Long? = null
+    private var anchorPolls = 0
+    private var feedbacks = 0
     private var anchorRtp: Long? = null
     private var anchorNtp: BigInteger? = null
     private var feedStartTimestamp: Long? = null
@@ -247,6 +251,15 @@ internal class BufferedAudioStream(
      */
     fun setRate(rtpTime: Long?, newRate: Int, nowNtp: BigInteger): Map<String, Any?>? = synchronized(lock) {
         if (closed.get()) return@synchronized null
+        // 21-22.12: right after a reconnect the iPhone paused 0.15-0.4 s after each start; what it saw until then.
+        val sinceStart = startedAtNs?.let { (nanoTime() - it) / 1_000_000L }
+        if (newRate == 0 && rate > 0 && sinceStart != null && sinceStart < EARLY_PAUSE_MILLIS) {
+            log("Buffered audio: paused by the iPhone $sinceStart ms after the start (queued=${queue.size} fed=${fed.size} " +
+                "output=${feedStartTimestamp != null} anchorPolls=$anchorPolls feedbacks=$feedbacks)")
+        }
+        startedAtNs = if (newRate > 0) nanoTime() else null
+        anchorPolls = 0
+        feedbacks = 0
         if (newRate > 0) {
             val start = rtpTime ?: positionLocked() ?: queue.peekFirst()?.timestamp
             restoreFedLocked()
@@ -275,6 +288,7 @@ internal class BufferedAudioStream(
      * unchanged when no [nowNtp] is given.
      */
     fun anchor(nowNtp: BigInteger? = null): Map<String, Any?>? = synchronized(lock) {
+        anchorPolls++
         val start = feedStartTimestamp
         if (nowNtp != null && rate > 0 && start != null) {
             val played = runCatching { sink.audioPlayoutSample(id) }.getOrNull()
@@ -325,6 +339,7 @@ internal class BufferedAudioStream(
 
     /** The /feedback entry for this stream: the sample playing now on the session clock. */
     fun feedback(nowNtp: BigInteger, connectionId: Any?): Map<String, Any?> = synchronized(lock) {
+        feedbacks++
         linkedMapOf<String, Any?>(
             "type" to format.payloadType,
             "sampleRate" to format.sampleRate,
@@ -447,6 +462,7 @@ internal class BufferedAudioStream(
         /** About when the first fed sample is heard: the media renderer's start level and the decoder. */
         internal const val START_LATENCY_MILLIS = 400L
         private const val FEED_POLL_MILLIS = 20L
+        private const val EARLY_PAUSE_MILLIS = 1_000L
         private const val STATS_WINDOW_NS = 10_000_000_000L
         private const val SAMPLES_PER_FRAME = 1024L
         private const val LENGTH_BYTES = 2

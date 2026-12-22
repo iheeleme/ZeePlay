@@ -27,6 +27,7 @@ Names come from the strings of Xcode's CarPlay Simulator and its CarPlaySDK; the
   | `FLUSHBUFFERED` | `{flushUntilSeq, flushUntilTS}` | drop what was sent before (track change, seek) |
 
 - **Anchor:** `{rtpTime, networkTimeSecs, networkTimeFrac, rate}`: sample `rtpTime` plays at that time on the session's timing clock. `networkTimeSecs` counts from the 1970 epoch (NTP seconds minus 2208988800) and `networkTimeFrac` is a 64-bit fraction. With NTP's 1900 seconds the iPhone sent only about 0.6 s and waited.
+  The iPhone's clock counts its own uptime, so an anchor on the car's wall clock is some 57 years ahead: the iPhone sends well under a second of music and nothing plays, while its progress bar can still move. When the timing port has not answered, `NtpClock` therefore estimates the iPhone's clock from the previous session with the same phone (up to 10 minutes old) or from the screen stream's frame times. The log lines start with "Timing:".
 - **/feedback** reports the buffered stream's position like the other audio streams.
 
 ## Lossless

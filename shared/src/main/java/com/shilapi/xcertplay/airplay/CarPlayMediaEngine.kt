@@ -194,8 +194,14 @@ class CarPlayMediaEngine(
             }
         }
         val frameSink = if (type == STREAM_TYPE_MAIN_SCREEN) mainVideoNotingSink(session) else sink
+        val screenListener = currentScreenListener(type, frameSink, isCurrent = { streams[streamKey] === screen })
         val port = screen.listen(
-            object : ScreenStream.Listener by currentScreenListener(type, frameSink, isCurrent = { streams[streamKey] === screen }) {
+            object : ScreenStream.Listener by screenListener {
+                override fun onFrame(naluBytes: ByteArray, senderNanos: Long, arrivalNanos: Long) {
+                    if (type == STREAM_TYPE_MAIN_SCREEN) session.noteVideoTime(senderNanos, arrivalNanos)
+                    screenListener.onFrame(naluBytes, senderNanos, arrivalNanos)
+                }
+
                 override fun onClosed(cause: Throwable?) {
                     // logDebug writes logcat too, so `adb logcat -s xcertplay-usb` still shows the line.
                     val reason = screen.endReason
@@ -455,10 +461,10 @@ class CarPlayMediaEngine(
         }
         return when (method) {
             "SETRATE", "SETRATEANCHORTIME" -> {
-                // 21.12, 15:14: one session's anchors came out in wall-clock time (networkTimeSecs ~1.8e9, not the
-                // phone's ~4e5): the timing port never synced, and the phone sent almost nothing (0-376 kbit/s).
+                // 20-22.12: in every silent session the anchors came out in wall-clock time (networkTimeSecs ~1.8e9,
+                // not the phone's ~4e5) because the timing port never synced. NtpClock estimates the clock now.
                 if (!session.clockSynced) session.logDebug("Buffered audio: $method before the timing clock synced; " +
-                    "the anchor is on the wall clock")
+                    "clock from ${session.clockSource}")
                 if (rate == null || rate !in 0..1) null else buffered.setRate(rtpTime, rate, session.syncedNtp())
             }
             "GETANCHOR" -> buffered.anchor(session.syncedNtp())

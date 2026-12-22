@@ -134,7 +134,7 @@ class AirPlaySession(
     private val touchSendFailureLogged = AtomicBoolean(false)
     // Only the controller's single touch thread calls sendTouch.
     private val touchSlots = AirPlayTouchSlots(AirPlayHid.TOUCH_CONTACTS)
-    private val ntp = NtpClock()
+    private val ntp = NtpClock { logDebug(it) }
     private var keepAliveSocket: DatagramSocket? = null
     private var keepAliveThread: Thread? = null
     private val eventWriteLock = Any()
@@ -161,6 +161,12 @@ class AirPlaySession(
 
     /** Whether the timing port has synced with the phone (see [NtpClock.isSynced]). */
     val clockSynced: Boolean get() = ntp.isSynced
+
+    /** What the timing clock runs on, for the log. */
+    internal val clockSource: String get() = ntp.source.label
+
+    /** A main-screen frame's time, for the clock until the timing port answers ([NtpClock.noteVideoTime]). */
+    internal fun noteVideoTime(senderNanos: Long, arrivalNanos: Long) = ntp.noteVideoTime(senderNanos, arrivalNanos)
 
     internal fun logDebug(message: String) = debugLog(message)
 
@@ -1119,7 +1125,8 @@ class AirPlaySession(
 
     private fun openTiming(peerPort: Int): Int {
         val port = ntp.listen()
-        if (peerPort > 0) peerAddress?.let { ntp.start(it, peerPort) }
+        if (peerPort > 0) peerAddress?.let { ntp.start(it, peerPort, deviceBtMac) }
+        else logDebug("Timing: the iPhone named no timing port")
         return port
     }
 
