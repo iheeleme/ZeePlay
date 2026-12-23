@@ -436,6 +436,8 @@ class CarPlayController(
                     log = { debugLog(it) }) {
                     !closed && activeSession === session && !session.isClosed
                 }
+                // The handoff can finish before the session is reported active.
+                pauseCarBluetoothAfterHandoff()
             }
             // Wireless: the iPhone the iAP2 link was opened to, so no iPhone has to be chosen. Wired: the chosen one.
             val sessionIphone = if (config.transport == CarPlayTransport.WIRELESS) {
@@ -2093,12 +2095,24 @@ class CarPlayController(
                     debugLog("wireless handoff ready; closing Bluetooth bootstrap transport")
                     closeBluetoothBootstrapTransport()
                     onStatus(CarPlayStatus.WirelessActive, generation)
+                    pauseCarBluetoothAfterHandoff()
                 }
             },
             "xcertplay-wireless-handoff",
         ).apply {
             isDaemon = true
             start()
+        }
+    }
+
+    /**
+     * Zeekr: once iAP2 runs over Wi-Fi nothing needs the car's Bluetooth (the iPhone asks for it off itself, command
+     * disableBluetooth), so the pause does not wait for its delay ([BydBluetoothSuspend.pauseSoon]). Not after the
+     * rendered-video fallback, which keeps the Bluetooth link for iAP2.
+     */
+    private fun pauseCarBluetoothAfterHandoff() {
+        if (com.shilapi.xcertplay.SharedEdition.ZEEKR && wirelessActiveReported.get() && !wirelessHandoffFellBack.get()) {
+            BydBluetoothSuspend.pauseSoon(this) { debugLog(it) }
         }
     }
 

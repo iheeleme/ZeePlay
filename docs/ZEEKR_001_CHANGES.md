@@ -220,7 +220,8 @@ saved are kept.
 - HUD content: the CarPlay map in the stock HUD window for the model; cluster map like the stock navigation;
   cluster map, media integration, HUD on; the HUD map darkened.
 - App theme follows the car's day/night (Auto); CarPlay itself already follows the system by default.
-- Car Bluetooth off during wireless CarPlay.
+- Car Bluetooth off during wireless CarPlay, as soon as CarPlay has moved to Wi-Fi: until then the car's own
+  Bluetooth player pauses the iPhone right after each start.
 - Efficient video (HEVC) on.
 - The car hotspot is turned on automatically when ZeePlay opens and before a wireless connection.
 - The car's status bar and dock stay visible over CarPlay.

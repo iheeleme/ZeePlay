@@ -40,6 +40,9 @@ object BydBluetoothSuspend {
     private val gate = Any()
     private var lease: BluetoothSuspendLease? = null
     private var pending: ScheduledFuture<*>? = null
+    // The scheduled pause and its owner, for [pauseSoon]; runs at most once however often it is scheduled.
+    private var pendingPause: Runnable? = null
+    private var pendingOwner: Any? = null
 
     /**
      * How the latest disable request was issued. Recorded by the disable call
@@ -87,7 +90,9 @@ object BydBluetoothSuspend {
             val delay = delayMillis.coerceAtLeast(0)
             log("car Bluetooth pause in ${TimeUnit.MILLISECONDS.toSeconds(delay)} s")
             val app = context.applicationContext
-            pending = worker.schedule({
+            val started = java.util.concurrent.atomic.AtomicBoolean(false)
+            val pause = Runnable pause@{
+                if (!started.compareAndSet(false, true)) return@pause
                 val radioBefore = state.radioEnabled()
                 disableSent = false
                 disableReply = null
@@ -114,7 +119,26 @@ object BydBluetoothSuspend {
                         log(line)
                     }
                 }
-            }, delay, TimeUnit.MILLISECONDS)
+            }
+            pendingPause = pause
+            pendingOwner = owner
+            pending = worker.schedule(pause, delay, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Runs [owner]'s pause that still waits for its delay now. While the car's Bluetooth is on, its own Bluetooth
+     * player pauses the iPhone 0.2-0.5 s after each CarPlay start (Zeekr, 17-23.12: 20 of 23 starts with it on, 1 of
+     * 48 with it off). A pause that has begun, ended or belongs to another owner is left alone.
+     */
+    fun pauseSoon(owner: Any, log: (String) -> Unit = {}) {
+        synchronized(gate) {
+            val scheduled = pending ?: return
+            val pause = pendingPause ?: return
+            if (pendingOwner !== owner || scheduled.isDone || scheduled.getDelay(TimeUnit.MILLISECONDS) <= 0) return
+            scheduled.cancel(false)
+            log("car Bluetooth pause now: CarPlay is on Wi-Fi")
+            pending = worker.schedule(pause, 0, TimeUnit.MILLISECONDS)
         }
     }
 
