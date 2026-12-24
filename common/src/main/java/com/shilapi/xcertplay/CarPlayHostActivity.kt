@@ -7599,9 +7599,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun attachVideoInCar(next: CarPlayController) {
         val diagnosticLog = sessionLog
         // Zeekr reads parked from its own vehicle data; other cars fall back to the BYD outputs.
-        CarPlayVideo.attach(this, next, vehicleData?.let { data -> { data.parked() } }) {
-            AsyncDiagnosticLog.append(diagnosticLog, it)
-        }
+        CarPlayVideo.attach(this, next, log = { AsyncDiagnosticLog.append(diagnosticLog, it) },
+            parked = vehicleData?.let { data -> { data.parked() } })
     }
 
     private fun updateCallPopupGuard() {

@@ -141,8 +141,8 @@ internal object CarPlayVideo : CarPlayVideoListener {
     fun attach(
         context: Context,
         next: CarPlayController,
-        parked: (() -> Boolean?)? = null,
         log: (String) -> Unit = {},
+        parked: (() -> Boolean?)? = null,
     ) {
         val changed = controller !== next
         if (changed) {
