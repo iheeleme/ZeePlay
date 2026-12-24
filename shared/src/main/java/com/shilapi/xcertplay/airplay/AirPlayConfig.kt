@@ -136,6 +136,13 @@ data class AirPlayConfig(
     val declareAutomaticAppearance: Boolean = true,
     /** Experimental (Zeekr): offer spatial audio to the iPhone, see [ApacProbe]; [ApacProbe.OFF] by default. */
     val apacOffer: Int = ApacProbe.OFF,
+    /**
+     * Bound the control connections the listener keeps and close one that has not passed pair-verify in time
+     * (see [com.shilapi.xcertplay.network.AirPlayConnectionLimits]). Experimental and off by default: it has
+     * not run on a car over USB yet, and over Wi-Fi only together with other changes. Off, the listener takes every connection and keeps it
+     * until the peer or the session closes it, as every earlier version did.
+     */
+    val limitControlConnections: Boolean = false,
 )
 
 /** The offer, SETUP and controls must all honor the user's audio-output setting. */
