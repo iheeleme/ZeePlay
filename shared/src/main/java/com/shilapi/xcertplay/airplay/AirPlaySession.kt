@@ -641,11 +641,10 @@ class AirPlaySession(
 
     private fun sendPendingNightModeLocked(): Boolean {
         val night = pendingNightMode ?: return true
-        val sent = sendCommandLocked(
+        var sent = sendCommandLocked(
             linkedMapOf("type" to "setNightMode", "params" to linkedMapOf("nightMode" to night)),
         )
         if (sent) {
-            pendingNightMode = null
             mainNightSent = night
             // A phone-wide setNightMode also re-themes the cluster; put its own appearance back.
             clusterNightSent = null
@@ -666,8 +665,33 @@ class AirPlaySession(
                 }
             }
         }
+        if (sent && config.sendsDisplayAppearanceUpdates) sent = sendAppearanceUpdatesLocked(night)
+        if (sent) pendingNightMode = null
         return sent
     }
+
+    /**
+     * Experimental (#1445): each declared display's UI and map appearance follows the night mode just sent.
+     * A failed write leaves the night mode pending, so the next ready event channel sends all of it again.
+     */
+    private fun sendAppearanceUpdatesLocked(night: Boolean): Boolean {
+        val commands = AirPlayInfoPlist.appearanceUpdateCommands(
+            night, cluster = config.cluster != null, hudCard = config.hudCard, hudMap = config.hudMap,
+        )
+        val written = commands.takeWhile { sendCommandLocked(it) }.size
+        // A written command does not prove the iPhone applied it.
+        debugLog(
+            "airplay appearance updates mode=${if (night) "dark" else "light"} " +
+                "displays=${declaredDisplayNames()} written=$written/${commands.size}",
+        )
+        return written == commands.size
+    }
+
+    /** The displays /info declares, for the report. */
+    private fun declaredDisplayNames(): String = listOfNotNull(
+        "main", "cluster".takeIf { config.cluster != null },
+        "hud-card".takeIf { config.hudCard }, "hud-map".takeIf { config.hudMap },
+    ).joinToString(",")
 
     private fun sendHidReport(uid: Int, report: ByteArray): Boolean =
         sendCommand(
@@ -880,6 +904,14 @@ class AirPlaySession(
                         "videoPlaybackAllowed=${if (config.videoInCar) VideoInCar.allowed else "not-offered"}",
                 )
                 debugLog("airplay /info displays=${info["displays"]}")
+                // The displays line is cut before the cluster entry in a report; this one says what both declare.
+                AirPlayInfoPlist.declaredAppearanceMode(config)?.let { mode ->
+                    debugLog(
+                        "airplay /info appearance displays=${declaredDisplayNames()} " +
+                            "mode=${if (mode == AirPlayInfoPlist.APPEARANCE_MODE_DARK) "dark" else "light"} " +
+                            "setting=automatic updates=${config.sendsDisplayAppearanceUpdates}",
+                    )
+                }
                 RtspMessage.Response(
                     headers = mapOf("Content-Type" to PLIST_CONTENT_TYPE),
                     body = BplistCodec.encode(info),

@@ -5517,6 +5517,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         // Settings → Advanced → Connection (experimental). A report must show that the listener ran with the limits.
         val limitControlConnections = AirPlayPersistence.loadLimitControlConnections(this)
         if (limitControlConnections) appendLog("AirPlay connection limits: on (limit_control_connections=true)")
+        // Settings → Advanced → Display (experimental). A report must show that the updates were asked for (#1445).
+        val displayAppearanceUpdates = AirPlayPersistence.loadDisplayAppearanceUpdates(this)
+        if (displayAppearanceUpdates) appendLog("Display appearance updates: on (display_appearance_updates=true)")
         appendLog(MusicOutputDiagnostics.read(AirPlayPersistence.loadMediaAudioChannel(this))
             .summary(audioOffered = !carBluetoothAudio))
         return AirPlayConfig(
@@ -5539,6 +5542,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             speechWithout8And16Khz = AirPlayPersistence.loadSpeechWithout8And16Khz(this),
             callAtCallRate = AirPlayPersistence.loadCallAtCallRate(this),
             declareAutomaticAppearance = AirPlayPersistence.loadDeclareAutomaticAppearance(this),
+            displayAppearanceUpdates = displayAppearanceUpdates,
+            nightAtConnect = darkMode,
             disableAudioOutput = carBluetoothAudio,
             // Zeekr windshield HUD (card/map) — advertised only when a HUD display is present.
             hudCard = zeekrHudDisplayPresent() && ZeekrHudSettings.cardEnabled(this),

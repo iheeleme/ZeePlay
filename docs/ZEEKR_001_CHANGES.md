@@ -149,6 +149,12 @@ CarPlay display streams the iPhone offers.
   finish time separately from the turn info (NaviControllerProxy: remainTime s, arriveTime = now + remain in
   epoch ms, remainDist m); ZeePlay did not, so the HUD showed 2:00 (time 0 in Kyiv) or nothing. Now sent with
   every guidance update. The guidance-active announce also waits for the first arrow and time left.
+- **Day/night told to each screen** (DiPlay #1445, *Send day or night to each screen*), on by default here and
+  extended to the HUD screens: until now `/info` declared every display light (mode 0 is Light, not "automatic") and
+  nothing updated it, the likely reason why the cluster started light and the dashboard map stayed light in the dark
+  theme (23.12). Now `/info` declares the theme applied at connect, and each change sends uiAppearanceUpdate and
+  mapAppearanceUpdate per display. Not confirmed on the car yet; report lines: `airplay /info appearance`,
+  `airplay appearance updates`.
 - **HUD theme**: no appearance of its own. The iPhone applies each per-display setNightMode (displayUUID) to
   every screen (19.12: the HUD's dark turned the main screen dark), so the HUD map takes CarPlay's appearance and
   is darkened by the filter above. The "HUD map in the CarPlay theme" setting is gone: all it added was a light,
