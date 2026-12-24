@@ -5607,7 +5607,6 @@ open class CarPlayHostActivity : ComponentActivity() {
                     if (firstFrame) appendLog("Main video first frame rendered; cluster output may start")
                     ensureClusterPresentation()
                     if (!firstFrame) return@runOnUiThread
-                    if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) resendThemeWithScreensReady(session, controllerGeneration)
                     mainHandler.postDelayed({
                         if (controllerGeneration == restartGeneration && activeAirPlaySession === session &&
                             !shuttingDown.get() && CarPlayBackgroundSession.isOwner(this@CarPlayHostActivity) &&
@@ -6079,19 +6078,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         themeDiagnostics.observe(
             source, configuration.uiMode, darkMode, activeAirPlaySession != null, SystemClock.elapsedRealtime(),
         )?.let(::appendLog)
-    }
-
-    /**
-     * Zeekr: the theme again once CarPlay's screens exist. The one at session start goes out before the iPhone has set
-     * up any screen; on 23.12 in the dark theme the cluster then started light for a second, and the map tile of the
-     * CarPlay dashboard stayed light until Maps was opened.
-     */
-    private fun resendThemeWithScreensReady(session: AirPlaySession, generation: Int) {
-        for (delay in longArrayOf(0L, 1_500L, 4_000L)) mainHandler.postDelayed({
-            if (generation == restartGeneration && activeAirPlaySession === session && !shuttingDown.get()) {
-                syncAirPlayDarkMode(ThemeModeDiagnostics.Source.SCREENS_READY)
-            }
-        }, delay)
     }
 
     private fun syncAirPlayDarkMode(source: ThemeModeDiagnostics.Source) {
