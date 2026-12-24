@@ -47,6 +47,9 @@ class PermissionsPageTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val screens = mutableListOf<DiPlayActivity>()
 
+    // The standard default; the Zeekr edition follows the car.
+    @org.junit.Before fun setUp() = AirPlayPersistence.saveAppAppearance(context, AppAppearance.DARK)
+
     @After fun tearDown() {
         screens.forEach { it.finish() }
         HotspotSearchProbe.finish()
@@ -96,6 +99,8 @@ class PermissionsPageTest {
 
     // Switches drawn during the wait are locked. They unlock in place, on every page that has them.
     @Test fun adbApprovalUnlocksTheDashboardSwitchesDrawnDuringTheWait() {
+        // BYD dashboard switches; Zeekr has none of them.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = "com.byd.amapservice" })
         BydOutputSettings.setClusterSong(context, true)
         DiLinkGeneration.save(context, DiLinkGeneration.DILINK_3)
@@ -130,6 +135,8 @@ class PermissionsPageTest {
 
     // The Connection card names the ADB state too. It follows an approval that ends while it is open.
     @Test fun adbApprovalThatEndsOnConnectionUpdatesItsAdbState() {
+        // The BYD ADB card is excluded from Zeekr.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         installBydCarSettings(context)
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         val screen = openPermissionsAndWaitForTheCar()
@@ -225,6 +232,8 @@ class PermissionsPageTest {
 
     // The dashboard map's automatic modes need Usage Access as well; their cards stay under Advanced.
     @Test fun permissionsPageShowsUsageAccessWhileAnAutomaticDashboardMapModeNeedsIt() {
+        // The automatic modes of BYD clusters.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         shadowOf(context.getSystemService(AppOpsManager::class.java)).setMode(
             AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName,
             AppOpsManager.MODE_IGNORED)
@@ -240,14 +249,14 @@ class PermissionsPageTest {
             AirPlayPersistence.saveClusterSmallWindowMode(context, 2)
             assertNull("The dashboard map is off", shown())
             AirPlayPersistence.saveClusterMapEnabled(context, true)
-            assertEquals(DiPlayPalette.DARK.warning, shown()?.currentTextColor)
+            assertEquals(DiPlayPalette.DARK.forEdition().warning, shown()?.currentTextColor)
             ReflectionHelpers.setStaticField(clusterMode, "lastNaviMode", BydClusterNaviMode.entries.first())
             assertNull("ADB tells the small-window marker what it needs", shown())
 
             ShadowBuild.setFingerprint(DiLink51ClusterLayout.FINGERPRINT)
             assertNull("The instrument theme is chosen by hand", shown())
             DiLink51ClusterLayout.saveAutomatic(context, true)
-            assertEquals(DiPlayPalette.DARK.warning, shown()?.currentTextColor)
+            assertEquals(DiPlayPalette.DARK.forEdition().warning, shown()?.currentTextColor)
         } finally {
             ReflectionHelpers.setStaticField(clusterMode, "lastNaviMode", null)
             ShadowBuild.setFingerprint(fingerprint)
@@ -259,6 +268,8 @@ class PermissionsPageTest {
     @Test
     @Config(sdk = [33], shadows = [HomeHotspotAccessTest.WritePermission::class])
     fun permissionsPageAsksForSystemSettingsOnlyWhereTheHotspotCanStart() {
+        // ZeePlay tries the app's own start on Android 11+ too, so the access is always asked for.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.network.CarHotspotTethering.appStartSupported())
         HomeHotspotAccessTest.WritePermission.allowed = false
         val screen = openSettings()
         fun asked(): Boolean {
@@ -290,7 +301,7 @@ class PermissionsPageTest {
         val screen = openSettings()
         openCategory(screen, SettingsCategory.PERMISSIONS)
         val overlay = screen.getString(R.string.settings_permission_overlay_missing)
-        assertEquals(DiPlayPalette.DARK.secondaryText, texts(screen).single { it.text == overlay }.currentTextColor)
+        assertEquals(DiPlayPalette.DARK.forEdition().secondaryText, texts(screen).single { it.text == overlay }.currentTextColor)
     }
 
     // The floating map warns about Usage Access only while it is told to hide outside the home screen.
@@ -303,7 +314,7 @@ class PermissionsPageTest {
             AirPlayPersistence.saveCenterMapAutoHide(context, hides)
             openCategory(screen, SettingsCategory.PERMISSIONS)
             val usage = screen.getString(R.string.center_map_auto_hide_needed)
-            assertEquals(if (hides) DiPlayPalette.DARK.warning else DiPlayPalette.DARK.secondaryText,
+            assertEquals(if (hides) DiPlayPalette.DARK.forEdition().warning else DiPlayPalette.DARK.forEdition().secondaryText,
                 texts(screen).single { it.text == usage }.currentTextColor)
         }
     }

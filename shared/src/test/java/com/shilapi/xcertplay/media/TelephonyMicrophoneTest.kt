@@ -156,11 +156,11 @@ class TelephonyMicrophoneTest {
         context.getSharedPreferences("diplay_bt_suspend", 0).edit().putBoolean("restore_initially_enabled", true).commit()
         shadowOf(context.getSystemService(BluetoothManager::class.java).adapter).setState(BluetoothAdapter.STATE_OFF)
         manager.mode = AudioManager.MODE_NORMAL
-        sink.onMicrophoneStarted(telephony, config("telephony"))
+        sink.startMicrophoneAndWait(telephony, config("telephony"))
         val record = awaitCapture()
         assertEquals(AudioManager.MODE_IN_COMMUNICATION, manager.mode)
         assertEquals(MediaRecorder.AudioSource.VOICE_COMMUNICATION, record.audioSource)
-        sink.onMicrophoneStopped(telephony)
+        sink.stopMicrophoneAndWait(telephony)
         assertEquals(AudioManager.MODE_NORMAL, manager.mode)
     }
 

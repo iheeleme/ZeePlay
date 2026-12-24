@@ -348,7 +348,9 @@ class CarPlayHostSettingsTest {
             .first { it.text == activity.getString(R.string.default_icon) }.performClick()
         runIconWork()
         assertNull(AirPlayPersistence.loadCustomAirPlayIconFile(activity))
-        assertEquals(activity.getString(CarBrandBadge.DEFAULT.labelRes), (field("iconStatusView") as TextView).text)
+        // Zeekr has its own button and no BYD badge names.
+        val default = if (com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR) R.string.default_icon else CarBrandBadge.DEFAULT.labelRes
+        assertEquals(activity.getString(default), (field("iconStatusView") as TextView).text)
 
         invoke("cancelSettingsEdits")
         runIconWork()
@@ -373,6 +375,8 @@ class CarPlayHostSettingsTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun withoutACustomImageThePreviewShowsTheChosenBadge() {
+        // The BYD-series badges are not offered on Zeekr.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         AirPlayPersistence.saveCarBrand(activity, CarBrandBadge.DENZA.key)
         invoke("openSettingsMenu")
         runIconWork()

@@ -603,6 +603,8 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(sdk = [30, 33], shadows = [HotspotSearchProbe::class])
     fun hotspotSwitchIsIndexedOffBydUnitsWhereAndroidLetsNoAppStartTethering() {
+        // ZeePlay tries the app's own start on Android 11+ too, so its switch does not need local ADB.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.network.CarHotspotTethering.appStartSupported())
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         HotspotSearchProbe.workers.clear()
         HotspotSearchProbe.entered = CountDownLatch(1)
@@ -620,6 +622,8 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(sdk = [33], shadows = [HotspotSearchProbe::class])
     fun hotspotSwitchUsesLocalAdbOffBydUnitsWhereAndroidLetsNoAppStartTethering() {
+        // ZeePlay tries the app's own start on Android 11+ too, so its switch does not need local ADB.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.network.CarHotspotTethering.appStartSupported())
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         HotspotSearchProbe.workers.clear()
         HotspotSearchProbe.entered = CountDownLatch(1)
@@ -643,6 +647,8 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(sdk = [33], shadows = [HotspotSearchProbe::class])
     fun hotspotSwitchStaysHiddenOffBydUnitsWithoutLocalAdb() {
+        // ZeePlay tries the app's own start on Android 11+ too, so its switch does not need local ADB.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.network.CarHotspotTethering.appStartSupported())
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         HotspotSearchProbe.workers.clear()
         HotspotSearchProbe.entered = CountDownLatch(1)
@@ -666,6 +672,8 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(sdk = [33], shadows = [HotspotSearchProbe::class])
     fun hotspotSwitchLeftOnStaysInReachOffBydUnitsWithoutLocalAdb() {
+        // ZeePlay tries the app's own start on Android 11+ too, so its switch does not need local ADB.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.network.CarHotspotTethering.appStartSupported())
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         CarHotspotSettings.setEnabled(context, true)
         HotspotSearchProbe.workers.clear()
@@ -688,6 +696,8 @@ class AdaptiveSettingsUiTest {
     @Test
     @Config(sdk = [33], shadows = [HotspotSearchProbe::class])
     fun hotspotSwitchLeftOnStillHidesOnBydUnitsWithoutLocalAdb() {
+        // The BYD ADB card is excluded from Zeekr.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         installBydSettingsPackage()
         AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
         CarHotspotSettings.setEnabled(context, true)
@@ -1884,6 +1894,9 @@ class AdaptiveSettingsUiTest {
         fun usageAccess(mode: Int) = shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
             .setMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName, mode)
         usageAccess(android.app.AppOpsManager.MODE_IGNORED)
+        // The standard defaults; Zeekr starts with the automatic theme and the hotspot switch on.
+        AirPlayPersistence.saveAppAppearance(context, AppAppearance.DARK)
+        CarHotspotSettings.setEnabled(context, false)
         val screen = openSettings()
         fun colours(): Map<String, Int> {
             HotspotSearchProbe.entered = CountDownLatch(1)
@@ -1899,7 +1912,7 @@ class AdaptiveSettingsUiTest {
         try {
             val unused = colours()
             listOf(write, overlay, accessibility).forEach {
-                assertEquals(it, DiPlayPalette.DARK.secondaryText, unused.getValue(it))
+                assertEquals(it, DiPlayPalette.DARK.forEdition().secondaryText, unused.getValue(it))
             }
             // The fix stays one tap away for a driver who wants the grant.
             assertTrue(screen.getString(R.string.settings_write_settings_allow) in unused)
@@ -1913,26 +1926,26 @@ class AdaptiveSettingsUiTest {
                 { AirPlayPersistence.saveCenterMapOverlay(context, it) },
             ).forEach { save ->
                 save(true)
-                assertEquals(DiPlayPalette.DARK.warning, colours().getValue(overlay))
+                assertEquals(DiPlayPalette.DARK.forEdition().warning, colours().getValue(overlay))
                 save(false)
-                assertEquals(DiPlayPalette.DARK.secondaryText, colours().getValue(overlay))
+                assertEquals(DiPlayPalette.DARK.forEdition().secondaryText, colours().getValue(overlay))
             }
 
             CarHotspotSettings.setEnabled(context, true)
             AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.WIFI_P2P)
             assertEquals("The hotspot is not started in this mode",
-                DiPlayPalette.DARK.secondaryText, colours().getValue(write))
+                DiPlayPalette.DARK.forEdition().secondaryText, colours().getValue(write))
             AirPlayPersistence.saveWirelessHotspotMode(context, WirelessHotspotMode.MANUAL)
             AirPlayPersistence.saveCenterMapOverlay(context, true)
             val needed = colours()
-            assertEquals(DiPlayPalette.DARK.warning, needed.getValue(write))
+            assertEquals(DiPlayPalette.DARK.forEdition().warning, needed.getValue(write))
             // The map card sends the driver here for Usage Access, so its state is on the page.
-            assertEquals(DiPlayPalette.DARK.warning, needed.getValue(usage))
+            assertEquals(DiPlayPalette.DARK.forEdition().warning, needed.getValue(usage))
             usageAccess(android.app.AppOpsManager.MODE_ALLOWED)
-            assertEquals(DiPlayPalette.DARK.secondaryText,
+            assertEquals(DiPlayPalette.DARK.forEdition().secondaryText,
                 colours().getValue(screen.getString(R.string.center_map_auto_hide_active)))
             // The accessibility service is the USB auto-confirm switch itself, so off is never a fault.
-            assertEquals(DiPlayPalette.DARK.secondaryText, needed.getValue(accessibility))
+            assertEquals(DiPlayPalette.DARK.forEdition().secondaryText, needed.getValue(accessibility))
         } finally {
             CarHotspotSettings.setEnabled(context, false)
         }

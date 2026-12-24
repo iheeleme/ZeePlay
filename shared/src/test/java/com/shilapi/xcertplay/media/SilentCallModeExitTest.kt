@@ -70,6 +70,8 @@ class SilentCallModeExitTest {
     }
 
     @Test fun aCallThatOnlyRecordsSilenceGoesOnFromMicInNormalMode() {
+        // Zeekr keeps the mode; see onZeekrASilentCallKeepsTheMode.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.SharedEdition.ZEEKR)
         startCall()
         val deadline = System.nanoTime() + 30_000_000_000L
         while (recorded.none { it.audioSource == MediaRecorder.AudioSource.MIC }) {
@@ -93,6 +95,16 @@ class SilentCallModeExitTest {
         assertEquals(AudioRecord.STATE_UNINITIALIZED, recorded.last().state)
     }
 
+    @Test fun onZeekrASilentCallKeepsTheMode() {
+        // The 001's echo cancelling and call focus belong to the communication path.
+        org.junit.Assume.assumeTrue(com.shilapi.xcertplay.SharedEdition.ZEEKR)
+        startCall()
+
+        assertFalse(leave())
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, manager.mode)
+        assertTrue(log(), diagnostics.none { it.startsWith("Audio: mode restored") })
+    }
+
     @Test fun aModeThatWasOnBeforeTheCallIsKept() {
         // Such as a call on the car's own phone: DiPlay's part would not bring the head unit out of the mode.
         ShadowAudioModeRequests.otherProcess(AudioManager.MODE_IN_COMMUNICATION)
@@ -105,6 +117,8 @@ class SilentCallModeExitTest {
     }
 
     @Test fun aModeAnotherProcessTookDuringTheCallIsReportedAsNotLeft() {
+        // Zeekr keeps the mode; see onZeekrASilentCallKeepsTheMode.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.SharedEdition.ZEEKR)
         startCall()
         ShadowAudioModeRequests.otherProcess(AudioManager.MODE_IN_COMMUNICATION)
 
@@ -153,6 +167,8 @@ class SilentCallModeExitTest {
     }
 
     @Test fun aCaptureThreadThatOutlivesItsCallLeavesTheNextCallsModeAlone() {
+        // Zeekr keeps the mode; see onZeekrASilentCallKeepsTheMode.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.SharedEdition.ZEEKR)
         startCall()
         val previous = uplink()
         sink.stopMicrophoneAndWait(telephony)

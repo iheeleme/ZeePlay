@@ -101,8 +101,10 @@ class CarHomeStartTest {
     private fun pressCarHome() {
         val home = Robolectric.buildActivity(DiPlayActivity::class.java,
             Intent(context, DiPlayActivity::class.java).putExtra("page", "home")).setup().get().also { screen = it }
-        val label = descendants(home.window.decorView).filterIsInstance<TextView>()
-            .single { it.text == home.getString(R.string.car_home) }
+        // A narrow Zeekr header shows the icon alone, named by its content description.
+        val title = home.getString(R.string.car_home)
+        val label = descendants(home.window.decorView)
+            .first { (it as? TextView)?.text?.toString() == title || it.contentDescription?.toString() == title }
         generateSequence<View>(label) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick()
     }
 

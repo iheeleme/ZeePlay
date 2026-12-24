@@ -131,6 +131,9 @@ class CarPlayHostCutoutModeTest {
 
     /** The menu's Safe area section, opened on a window that already fills the notch strip. */
     private fun openSafeAreaSection(activity: CarPlayHostActivity): View {
+        // The window fills the notch strip only with both bars hidden; Zeekr shows them by default.
+        AirPlayPersistence.saveHideTopBar(activity, true)
+        AirPlayPersistence.saveHideBottomBar(activity, true)
         invoke(activity, "loadPersistedSettings")
         applyFullscreenMode(activity)
         assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES, cutoutMode(activity))

@@ -171,7 +171,14 @@ class ClusterMapPresentationTest {
     }
 
     @Test @Config(sdk = [28, 29])
-    fun legacySurfaceUsesAnOpaquePlaceholderAndHidesItOnFirstOutputWithoutChangingSurfaceAlpha() = bounded { withPresentation { presentation ->
+    fun legacySurfaceUsesAnOpaquePlaceholderAndHidesItOnFirstOutputWithoutChangingSurfaceAlpha() {
+        // The dark theme is the standard default; the Zeekr edition follows the car (AUTO), so set it here.
+        val appearance = AirPlayPersistence.loadAppAppearance(context)
+        AirPlayPersistence.saveAppAppearance(context, AppAppearance.DARK)
+        try { boundedLegacySurfacePlaceholder() } finally { AirPlayPersistence.saveAppAppearance(context, appearance) }
+    }
+
+    private fun boundedLegacySurfacePlaceholder() = bounded { withPresentation { presentation ->
         val video: android.view.View = org.robolectric.util.ReflectionHelpers.getField(presentation, "videoView")
         val label: ProjectionWaitingView = org.robolectric.util.ReflectionHelpers.getField(presentation, "waitingLabel")
         assertTrue(video is android.view.SurfaceView)

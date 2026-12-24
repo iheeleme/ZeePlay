@@ -41,6 +41,8 @@ class ClusterProjectionShapeSettingsTest {
     private val displays = mutableListOf<Int>()
 
     @Before fun setUp() {
+        // The DiLink 3 cluster shape; Zeekr has no BYD cluster settings.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         controller = Robolectric.buildActivity(DiPlayActivity::class.java)
         activity = controller.get()
         activity.setTheme(android.R.style.Theme_Material_NoActionBar)
@@ -53,6 +55,7 @@ class ClusterProjectionShapeSettingsTest {
     }
 
     @After fun tearDown() {
+        if (!::controller.isInitialized) return // skipped in the Zeekr edition
         controller.pause().stop().destroy()
         displays.forEach(ShadowDisplayManager::removeDisplay)
         CarPlayBackgroundSession.clear()

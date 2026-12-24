@@ -44,6 +44,8 @@ class DiLink51SavedDashboardOptionsTest {
     private var side = 0
 
     @Before fun setUp() {
+        // DiLink 5.1 dashboard options; Zeekr has no BYD cluster settings.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         val app = RuntimeEnvironment.getApplication()
         for (name in listOf("diplay_byd_outputs", "xcertplay_airplay", "diplay_wheel_map_zoom")) {
             app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
@@ -62,6 +64,7 @@ class DiLink51SavedDashboardOptionsTest {
     }
 
     @After fun tearDown() {
+        if (!::activity.isInitialized) return // skipped in the Zeekr edition
         ShadowDisplayManager.removeDisplay(side)
         ShadowBuild.setFingerprint(originalFingerprint)
     }

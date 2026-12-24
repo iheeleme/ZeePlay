@@ -37,6 +37,8 @@ class DirectHudSettingsTest {
     private lateinit var activity: DiPlayActivity
 
     @Before fun setUp() {
+        // The BYD Tang L's HUD receiver; Zeekr has no BYD HUD settings.
+        org.junit.Assume.assumeFalse(com.shilapi.xcertplay.host.BuildConfig.IS_ZEEKR)
         RuntimeEnvironment.getApplication().getSharedPreferences("diplay_byd_outputs", 0).edit().clear().commit()
         // Tests cannot install a receiver signed with the stock certificate; the real firmware lists still decide.
         val check: (Context) -> Boolean = { true }
