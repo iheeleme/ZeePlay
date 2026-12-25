@@ -3,12 +3,12 @@ package com.shilapi.xcertplay.airplay
 import java.math.BigInteger
 
 /**
- * Experimental (Zeekr): offer spatial audio (APAC) to the iPhone and record what it answers. Nothing is decoded.
+ * Experimental (Zeekr): offer spatial audio (APAC) to the iPhone and log what it answers; the stream itself plays in
+ * [com.shilapi.xcertplay.media.ApacPlayer], in builds made with -Papac=true.
  *
- * Only the format indices 65 and 66 have been observed from a real iPhone (a CarPlay receiver's own logs, luka-dev
- * mib2q-carplay-rgi #62: 66 with Atmos, 65 without). How a receiver has to declare formats above bit 63 is not known,
- * so the offer is made in one of two candidate forms, and the iPhone's SETUP answer, the stream keys and the first
- * packets go to the session log. A stream the iPhone opens with such a format is captured, not played.
+ * iPhone on iOS 27 with Apple Music (16-25.12.2026): it takes the index list ([INDEX_LIST] and later) and answers
+ * with audioFormatIndex 66 (5.1.2), 67 (7.1) or 68 (7.1.4), or with AAC (0x17) for an ordinary track. See
+ * docs/BUFFERED_AUDIO.md.
  */
 object ApacProbe {
     const val OFF = 0
@@ -16,9 +16,9 @@ object ApacProbe {
     const val WIDE_MASK = 1
     /** audioOutputFormats unchanged, plus a list of format indices in audioOutputFormatsExtended. */
     const val INDEX_LIST = 2
-    /** 67 (7.1, unconfirmed): its layout family is one mapac takes as it is. (5.1, 65, has a family it rejects.) */
+    /** 67 (7.1). */
     const val INDEX_LIST_71 = 3
-    /** 68 (7.1.4, unconfirmed) before 67: the car's own layout, a family mapac takes as it is. */
+    /** 68 (7.1.4) before 67: the Zeekr 001's own 12-channel layout; the mode to use there. */
     const val INDEX_LIST_714 = 4
     const val LAST_MODE = INDEX_LIST_714
 

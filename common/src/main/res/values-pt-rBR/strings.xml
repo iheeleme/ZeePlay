@@ -1191,7 +1191,7 @@
     <string name="settings_zeekr_apac_offer_list">Formats 65, 66 as an index list</string>
     <string name="settings_zeekr_apac_offer_list_71">Format 67 (7.1) as an index list</string>
     <string name="settings_zeekr_apac_offer_list_714">Formats 68 (7.1.4), 67 as an index list</string>
-    <string name="settings_zeekr_apac_offer_description">Offers Dolby Atmos / spatial audio (APAC) for music in one of two candidate forms and logs what the iPhone answers. Nothing is decoded: a stream the iPhone opens in that format is saved to a file and stays silent, so music may be quiet until this is off. Reconnects the session.</string>
+    <string name="settings_zeekr_apac_offer_description">Offers Dolby Atmos / spatial audio (APAC) for music. It plays only in a build that contains the APAC decoder (Gradle option -Papac=true) and with Buffered music on; in a build without the decoder music stays silent, so leave this off there. On the Zeekr 001 use “Formats 68 (7.1.4), 67”. Reconnects the session.</string>
     <string name="settings_zeekr_interaction">Vehicle integration</string>
     <string name="settings_zeekr_media">Zeekr media center</string>
     <string name="settings_zeekr_media_description">Songs, artwork and progress on the car display. Applies at the next connection.</string>

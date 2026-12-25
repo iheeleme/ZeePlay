@@ -196,8 +196,18 @@ seconds.
   buffered audio to real playout, so the media stream stops tearing down
   (`41156f1e`, `ce197199`).
 
+- **Dolby Atmos** (experimental, off by default, only in builds with `-Papac=true`): Apple Music's spatial tracks play
+  on the car's 7.1.4 media bus. Setup: [ZEEKR-BUILD.md](ZEEKR-BUILD.md#spatial-audio-decoder-optional); how it works:
+  [BUFFERED_AUDIO.md](BUFFERED_AUDIO.md#spatial-audio-apac-zeekr-edition-experimental).
+- **Speaker channel test 7.1.4** (experimental): a tone in each of the 12 channels in turn.
+- **Buffered music clock**: if the iPhone's timing port has not answered yet, its clock is estimated from the previous
+  session or the video frame times. Before, such a session moved the progress bar without sound.
+
 ## CarPlay calls
 
+- **Microphone like the car's Bluetooth phone** (experimental, off by default): records a CarPlay call from the car's
+  own processed voice input. Echo cancelling works. The other side heard a hollow voice on 16.12; the second
+  echo canceller and noise suppressor are off since then, not yet rechecked in a call.
 - Echo cancelling stays on while the car Bluetooth is paused: the call keeps the voice-communication path
   instead of plain speakerphone.
 - The call holds call audio focus, so the car's volume keys control the call volume (BUS03_PHONE), not the

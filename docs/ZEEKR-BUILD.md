@@ -89,6 +89,55 @@ python3 scripts/verify_edition_apk.py mobile/build/outputs/apk/release/mobile-re
 Use the installed Android build-tools version in the `aapt2` path. Release APKs shorten resource
 file names; the verifier uses `aapt2` to resolve the original names through the resource table.
 
+## Spatial audio decoder (optional)
+
+Dolby Atmos over CarPlay ([BUFFERED_AUDIO.md](BUFFERED_AUDIO.md#spatial-audio-apac-zeekr-edition-experimental)) needs a
+decoder written in Rust, `native/apac-jni`. It is off by default: without the option below nothing of it is built, and
+no Rust tools are needed.
+
+Install, besides the tools in [BUILD.md](BUILD.md) (JDK 25, Android SDK 37, NDK 28.2.13676358):
+
+| Tool | Version | Install |
+| --- | --- | --- |
+| Rust, with Cargo | 1.86 or newer | [rustup.rs](https://rustup.rs) |
+| Rust target for the head unit | same toolchain | `rustup target add aarch64-linux-android` |
+| cargo-ndk | 4.0.3 or newer (the build uses `-P` for the platform) | `cargo install cargo-ndk --locked` |
+| Git access to github.com | | Cargo fetches the pinned `apac-core` commit at the first build |
+
+Check them:
+
+```sh
+rustc --version
+rustup target list --installed   # must list aarch64-linux-android
+cargo ndk --version
+```
+
+Then add `-Papac=true` to any Zeekr build:
+
+```sh
+./gradlew -Pdiplay.edition=zeekr -Papac=true :shared:testDebugUnitTest :common:testDebugUnitTest
+./gradlew -Pdiplay.edition=zeekr -Papac=true :mobile:assembleRelease
+unzip -l mobile/build/outputs/apk/release/mobile-release.apk | grep libapac_jni.so
+```
+
+The last command must print `lib/arm64-v8a/libapac_jni.so`. To set the option once for your machine, put `apac=true` in
+`~/.gradle/gradle.properties`.
+
+- Gradle takes the NDK from the Android plugin (`ndkVersion`), so `ANDROID_NDK_HOME` need not be set. It looks for Cargo
+  in `~/.cargo/bin` first, then in `PATH`.
+- Only arm64-v8a is built.
+- The library stays in `shared/build/apacJniLibs`. A later build without the option still packages it until
+  `./gradlew clean`.
+- In a build without the library, leave **Spatial audio offer to the iPhone** off: music would stay silent.
+- Licences and the patent note: [native/apac-jni/README.md](../native/apac-jni/README.md).
+
+| Problem | Correction |
+| --- | --- |
+| `no such command: ndk` | Install cargo-ndk. |
+| `unexpected argument '-P'` or `unrecognized option` from cargo-ndk | Update it: `cargo install cargo-ndk --locked --force`. |
+| `can't find crate for core` | Add the `aarch64-linux-android` target. |
+| `feature edition2024 is required` | Update Rust: `rustup update`. |
+
 ## Syncing upstream and validating changes
 
 Continue merging `upstream/main` into `codex/zeekr`. Keep OEM-specific protocol and lifecycle

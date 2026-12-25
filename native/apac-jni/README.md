@@ -5,9 +5,12 @@ JNI bridge from `com.shilapi.xcertplay.media.ApacDecoder` to `apac-core` (0.4.0 
 [mapac](https://github.com/SakuzyPeng/MacinDecode-APAC-Core), an independent APAC (Apple Positional Audio Codec)
 decoder. Built only with `-Papac=true`:
 
+Needs Rust 1.86+ and cargo-ndk 4.0.3+; the full setup is in
+[docs/ZEEKR-BUILD.md](../../docs/ZEEKR-BUILD.md#spatial-audio-decoder-optional).
+
 ```
 rustup target add aarch64-linux-android
-cargo install cargo-ndk
+cargo install cargo-ndk --locked
 ./gradlew -Pdiplay.edition=zeekr -Papac=true :mobile:assembleRelease
 ```
 
