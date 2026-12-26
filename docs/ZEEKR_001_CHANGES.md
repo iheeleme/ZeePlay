@@ -130,10 +130,12 @@ CarPlay display streams the iPhone offers.
   ProjectionStatusCommunicator, ZeePlay calls ECARX `dimProjectionScreenRequest` with action 2 (cluster) or
   65282 (HUD) and item 1 while the CarPlay turn card is shown, 0 with the map. Stop/recovery are never
   sent. The stock navigation sends no position or size: the car picks the visible part itself.
-- **HUD map: roads only** (on by default, next connection): the stock HUD map draws only roads on black.
+- **Darken the HUD map** (on by default, next connection; it was "HUD map: roads only"): the stock HUD map
+  draws only roads on black.
   The HUD stream now goes through a TextureView whose layer paint is a levels colour matrix (black point 60
   of 255): CarPlay's dark land, water and parks go black, which the projector does not light, and roads,
-  labels and the route line stay. Off: the plain SurfaceView as before.
+  labels and the route line stay; a light map is inverted to a dark one (negative, hue turned back, black
+  point 35). Off: the plain SurfaceView, the CarPlay map as it is.
 - **Car arrows (DIM and HUD TBT) as the stock navigation codes them**: the CarPlay maneuver reaches the
   Zeekr outputs already in the AMap vocabulary (2 left, 3 right, 9 straight, 11 roundabout, 17 clockwise
   roundabout, with the exit number), which ZeekrEcarxTurnId used to read as BYD codes: left and right came
@@ -147,11 +149,16 @@ CarPlay display streams the iPhone offers.
   finish time separately from the turn info (NaviControllerProxy: remainTime s, arriveTime = now + remain in
   epoch ms, remainDist m); ZeePlay did not, so the HUD showed 2:00 (time 0 in Kyiv) or nothing. Now sent with
   every guidance update. The guidance-active announce also waits for the first arrow and time left.
-- **HUD theme**: the windshield map takes the appearance ZeePlay gives CarPlay (its theme setting: light,
-  dark, or automatic from the car, e.g. dark in a tunnel), sent per HUD display (setNightMode with displayUUID),
-  and again 1.5 s and 4 s after the map is shown (the first map of a daytime session once came out light).
-  The roads-only filter applies to the dark map only. Setting "HUD map in the CarPlay theme" (on by default);
-  off keeps the HUD always dark.
+- **Day/night told to each screen** (DiPlay #1445, *Send day or night to each screen*), on by default here and
+  extended to the HUD screens: until now `/info` declared every display light (mode 0 is Light, not "automatic") and
+  nothing updated it, the likely reason why the cluster started light and the dashboard map stayed light in the dark
+  theme (23.12). Now `/info` declares the theme applied at connect, and each change sends uiAppearanceUpdate and
+  mapAppearanceUpdate per display. Not confirmed on the car yet; report lines: `airplay /info appearance`,
+  `airplay appearance updates`.
+- **HUD theme**: no appearance of its own. The iPhone applies each per-display setNightMode (displayUUID) to
+  every screen (19.12: the HUD's dark turned the main screen dark), so the HUD map takes CarPlay's appearance and
+  is darkened by the filter above. The "HUD map in the CarPlay theme" setting is gone: all it added was a light,
+  glaring HUD.
 - **Maneuver diagnostics**: every new maneuver is logged to the session log with the iPhone's maneuver type,
   the AMap icon, the exit number, the ids sent to the car and all raw 0x5202 parameters (junction type and
   angles), to check the car arrows against what the iPhone sent.
@@ -189,8 +196,18 @@ seconds.
   buffered audio to real playout, so the media stream stops tearing down
   (`41156f1e`, `ce197199`).
 
+- **Dolby Atmos** (experimental, off by default, only in builds with `-Papac=true`): Apple Music's spatial tracks play
+  on the car's 7.1.4 media bus. Setup: [ZEEKR-BUILD.md](ZEEKR-BUILD.md#spatial-audio-decoder-optional); how it works:
+  [BUFFERED_AUDIO.md](BUFFERED_AUDIO.md#spatial-audio-apac-zeekr-edition-experimental).
+- **Speaker channel test 7.1.4** (experimental): a tone in each of the 12 channels in turn.
+- **Buffered music clock**: if the iPhone's timing port has not answered yet, its clock is estimated from the previous
+  session or the video frame times. Before, such a session moved the progress bar without sound.
+
 ## CarPlay calls
 
+- **Microphone like the car's Bluetooth phone** (experimental, off by default): records a CarPlay call from the car's
+  own processed voice input. Echo cancelling works. The other side heard a hollow voice on 16.12; the second
+  echo canceller and noise suppressor are off since then, not yet rechecked in a call.
 - Echo cancelling stays on while the car Bluetooth is paused: the call keeps the voice-communication path
   instead of plain speakerphone.
 - The call holds call audio focus, so the car's volume keys control the call volume (BUS03_PHONE), not the
@@ -217,9 +234,11 @@ Only in the `diplay.edition=zeekr` build (standard/BYD defaults are unchanged); 
 saved are kept.
 
 - HUD content: the CarPlay map in the stock HUD window for the model; cluster map like the stock navigation;
-  cluster map, media integration, HUD on; the HUD map in the CarPlay theme.
+  cluster map, media integration, HUD on; the HUD map darkened.
 - App theme follows the car's day/night (Auto); CarPlay itself already follows the system by default.
-- Car Bluetooth off during wireless CarPlay.
+- Car Bluetooth off during wireless CarPlay, as soon as CarPlay has moved to Wi-Fi: until then the car's own
+  Bluetooth player pauses the iPhone right after each start.
+- Efficient video (HEVC) on.
 - The car hotspot is turned on automatically when ZeePlay opens and before a wireless connection.
 - The car's status bar and dock stay visible over CarPlay.
 - Battery and wheel speed / gear sent to the iPhone.

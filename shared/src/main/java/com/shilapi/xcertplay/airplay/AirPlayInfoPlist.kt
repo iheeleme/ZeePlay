@@ -41,11 +41,12 @@ object AirPlayInfoPlist {
         if (config.disableAudioOutput) CARPLAY_FEATURES_NO_AUDIO else CARPLAY_FEATURES
 
     fun build(config: AirPlayConfig): Map<String, Any?> {
+        val appearanceMode = declaredAppearanceMode(config)
         val displays = arrayListOf<Any?>(
-            displayEntry(config.main, STREAM_TYPE_MAIN_SCREEN, MAIN_UUID, config.declareAutomaticAppearance),
+            displayEntry(config.main, STREAM_TYPE_MAIN_SCREEN, MAIN_UUID, appearanceMode),
         )
         config.cluster?.let {
-            displays.add(displayEntry(it, STREAM_TYPE_ALT_SCREEN, ALT_UUID, config.declareAutomaticAppearance))
+            displays.add(displayEntry(it, STREAM_TYPE_ALT_SCREEN, ALT_UUID, appearanceMode))
         }
         // HUD card/map: declared as secondary screens so the phone offers their video streams.
         if (config.hudCard) {
@@ -62,7 +63,7 @@ object AirPlayInfoPlist {
                         features = 0,
                         initialUrl = CARD_URL,
                     ),
-                    STREAM_TYPE_ALT_SCREEN, CARD_UUID, config.declareAutomaticAppearance,
+                    STREAM_TYPE_ALT_SCREEN, CARD_UUID, appearanceMode,
                 ),
             )
         }
@@ -81,7 +82,7 @@ object AirPlayInfoPlist {
                             config.hudMapSizePercent, config.hudMapMarkerHorizontal, config.hudMapMarkerVertical, d,
                         )
                     },
-                    STREAM_TYPE_ALT_SCREEN, MAP_UUID, config.declareAutomaticAppearance,
+                    STREAM_TYPE_ALT_SCREEN, MAP_UUID, appearanceMode,
                 ),
             )
         }
@@ -103,7 +104,7 @@ object AirPlayInfoPlist {
         if (!config.disableAudioOutput) {
             info["audioLatencies"] = audioLatencies()
             info["audioFormats"] = audioFormats(config.entertainmentSampleRate, config.microphone, config.mainBufferedAudio, config.microphoneOpus,
-                config.speechWithout8And16Khz, config.callAtCallRate)
+                config.speechWithout8And16Khz, config.callAtCallRate, config.apacOffer)
         }
         info["extendedFeatures"] = listOf("vocoderInfo", "enhancedRequestCarUI")
         info["displays"] = displays
@@ -178,6 +179,7 @@ object AirPlayInfoPlist {
         microphoneOpus: Boolean = true,
         speechWithout8And16Khz: Boolean = false,
         callAtCallRate: Boolean = false,
+        apacOffer: Int = ApacProbe.OFF,
     ): List<Map<String, Any?>> {
         fun format(type: Int, audioType: String, outputFormats: Int, inputFormats: Int? = null): Map<String, Any?> {
             val entry = linkedMapOf<String, Any?>(
@@ -186,6 +188,17 @@ object AirPlayInfoPlist {
                 "audioOutputFormats" to outputFormats,
             )
             if (inputFormats != null) entry["audioInputFormats"] = inputFormats
+            return entry
+        }
+        // Experimental: the music streams also offer spatial audio, in the form ApacProbe's mode names.
+        fun music(type: Int, outputFormats: Int): Map<String, Any?> {
+            if (apacOffer == ApacProbe.OFF) return format(type, "media", outputFormats)
+            val entry = linkedMapOf<String, Any?>(
+                "type" to type,
+                "audioType" to "media",
+                "audioOutputFormats" to ApacProbe.outputFormats(outputFormats, apacOffer),
+            )
+            if (ApacProbe.isIndexList(apacOffer)) entry[ApacProbe.EXTENDED_KEY] = ApacProbe.indexList(outputFormats, apacOffer)
             return entry
         }
 
@@ -216,10 +229,10 @@ object AirPlayInfoPlist {
             format(100, "telephony", telephonyOutput, telephonyInput),
             format(100, "speechRecognition", pcmMono or opus, wirelessInput),
             format(101, "default", speech or opus),
-            format(102, "media", aacLc),
+            music(102, aacLc),
         ) + if (mainBuffered) {
             // The buffered music stream; the iPhone (iOS 27) opened it only with AAC-LC, not PCM or ALAC.
-            listOf(format(BufferedAudioStream.STREAM_TYPE, "media", aacLc))
+            listOf(music(BufferedAudioStream.STREAM_TYPE, aacLc))
         } else emptyList()
     }
 
@@ -249,15 +262,58 @@ object AirPlayInfoPlist {
     private fun clusterMmPerPixel(cluster: AirPlayDisplayConfig?): Double =
         cluster?.let { (it.widthPhysicalMm ?: 200) / it.widthPixels.toDouble() } ?: CARD_DEFAULT_MM_PER_PIXEL
 
-    /** The appearance keys [AirPlayConfig.declareAutomaticAppearance] adds to each display; 0 means automatic. */
-    private val AUTOMATIC_APPEARANCE_KEYS =
-        listOf("uiAppearanceMode", "uiAppearanceSetting", "mapAppearanceMode", "mapAppearanceSetting")
+    /**
+     * AirPlayAppearanceMode and AirPlayAppearanceSetting as CarPlay Simulator's CarPlaySDK reads them: mode 0 is
+     * Light and 1 Dark; setting 0 is Automatic (1 User Choice, 2 Always). A mode of 0 is not "automatic".
+     */
+    const val APPEARANCE_MODE_LIGHT = 0
+    const val APPEARANCE_MODE_DARK = 1
+    const val APPEARANCE_SETTING_AUTOMATIC = 0
+
+    /** The modes [AirPlayConfig.declareAutomaticAppearance] declares on each display, with an Automatic setting. */
+    private val APPEARANCE_MODE_KEYS = listOf("uiAppearanceMode", "mapAppearanceMode")
+    private val APPEARANCE_SETTING_KEYS = listOf("uiAppearanceSetting", "mapAppearanceSetting")
+
+    /**
+     * The mode every display declares, or null when none declares one. Light since 0.2.16 (#346); with
+     * [AirPlayConfig.displayAppearanceUpdates] the mode DiPlay applies when it connects (#1445).
+     */
+    fun declaredAppearanceMode(config: AirPlayConfig): Int? = when {
+        !config.declareAutomaticAppearance -> null
+        config.sendsDisplayAppearanceUpdates && config.nightAtConnect -> APPEARANCE_MODE_DARK
+        else -> APPEARANCE_MODE_LIGHT
+    }
+
+    /**
+     * The car commands that tell the iPhone each display's UI and map appearance changed, built as CarPlaySDK's
+     * AirPlayReceiverSessionUIAppearanceUpdate and AirPlayReceiverSessionMapAppearanceUpdate build them:
+     * `{type, params: {uuid, appearanceMode, appearanceSetting}}`. Main display first, then the cluster (#1445) and
+     * the HUD screens (Zeekr).
+     */
+    fun appearanceUpdateCommands(
+        night: Boolean, cluster: Boolean, hudCard: Boolean = false, hudMap: Boolean = false,
+    ): List<Map<String, Any?>> {
+        val mode = if (night) APPEARANCE_MODE_DARK else APPEARANCE_MODE_LIGHT
+        val uuids = listOfNotNull(MAIN_UUID, ALT_UUID.takeIf { cluster }, CARD_UUID.takeIf { hudCard }, MAP_UUID.takeIf { hudMap })
+        return uuids.flatMap { uuid ->
+            listOf("uiAppearanceUpdate", "mapAppearanceUpdate").map { type ->
+                linkedMapOf(
+                    "type" to type,
+                    "params" to linkedMapOf(
+                        "uuid" to uuid,
+                        "appearanceMode" to mode,
+                        "appearanceSetting" to APPEARANCE_SETTING_AUTOMATIC,
+                    ),
+                )
+            }
+        }
+    }
 
     private fun displayEntry(
         display: AirPlayDisplayConfig,
         type: Int,
         uuid: String,
-        declareAutomaticAppearance: Boolean,
+        appearanceMode: Int?,
     ): Map<String, Any?> {
         val widthPhysical = AirPlayDisplaySettings.sanitizeReportedPhysicalMm(
             display.widthPhysicalMm ?: AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM,
@@ -282,8 +338,13 @@ object AirPlayInfoPlist {
             "primaryInputDevice" to display.primaryInputDevice,
         )
         // On by default since #346; a driver can turn it off for cars where CarPlay ignores setNightMode while they
-        // are declared (#1159).
-        if (declareAutomaticAppearance) AUTOMATIC_APPEARANCE_KEYS.forEach { entry[it] = 0 }
+        // are declared (#1159). Key order is the one every release since 0.2.16 sent.
+        if (appearanceMode != null) {
+            for ((modeKey, settingKey) in APPEARANCE_MODE_KEYS.zip(APPEARANCE_SETTING_KEYS)) {
+                entry[modeKey] = appearanceMode
+                entry[settingKey] = APPEARANCE_SETTING_AUTOMATIC
+            }
+        }
 
         // Several areas let the car move CarPlay between them (another dock edge, the head unit's split
         // screen) with updateViewArea, without reconnecting.

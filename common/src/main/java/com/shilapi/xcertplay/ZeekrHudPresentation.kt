@@ -143,23 +143,34 @@ internal class ZeekrHudPresentation(
     private var roadsTexture: android.view.TextureView? = null
     private var roadsPaint: android.graphics.Paint? = null
     private var roadsFilterOn = true
+    private var invertPaint: android.graphics.Paint? = null
+    private var filterMode = FILTER_ROADS
 
     /**
      * The roads-only filter suits the dark map only: on a light (daytime) map it would leave the bright land
      * lit. Off draws the HUD texture as it is. No-op without roads only.
      */
-    fun setRoadsFilter(on: Boolean) {
+    fun setRoadsFilter(on: Boolean) = setMapFilter(if (on) FILTER_ROADS else FILTER_NONE)
+
+    /**
+     * What the HUD texture is drawn through: [FILTER_ROADS] for a dark map, [FILTER_INVERT] for a light map that
+     * should still look dark (the iPhone applies one appearance to every screen, so the HUD cannot be dark on its
+     * own while the main screen is light), [FILTER_NONE] as it is. No-op without roads only.
+     */
+    fun setMapFilter(mode: Int) {
         val tv = roadsTexture ?: return
-        if (on == roadsFilterOn) return
-        roadsFilterOn = on
-        tv.setLayerPaint(if (on) roadsPaint else null)
-        Log.i(TAG, "HUD roads-only filter $on")
+        if (mode == filterMode) return
+        filterMode = mode
+        roadsFilterOn = mode == FILTER_ROADS
+        tv.setLayerPaint(when (mode) { FILTER_ROADS -> roadsPaint; FILTER_INVERT -> invertPaint; else -> null })
+        Log.i(TAG, "HUD map filter $mode")
     }
 
     private fun roadsOnlyView(): android.view.View {
         val tv = android.view.TextureView(context)
         roadsTexture = tv
-        val k = 255f / (255f - ROADS_ONLY_BLACK)
+        // Levels: below ROADS_ONLY_BLACK goes black, the rest is stretched (times ROADS_ONLY_GAIN) toward white.
+        val k = 255f / (255f - ROADS_ONLY_BLACK) * ROADS_ONLY_GAIN
         val off = -ROADS_ONLY_BLACK * k
         val matrix = android.graphics.ColorMatrix(floatArrayOf(
             k, 0f, 0f, 0f, off,
@@ -167,6 +178,9 @@ internal class ZeekrHudPresentation(
             0f, 0f, k, 0f, off,
             0f, 0f, 0f, 1f, 0f,
         ))
+        // Then stronger colour, so the route and the car arrow stand out from the grey roads on the projector.
+        matrix.postConcat(android.graphics.ColorMatrix().apply { setSaturation(ROADS_ONLY_SATURATION) })
+        invertPaint = android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(lightToDarkMatrix()) }
         roadsPaint = android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(matrix) }
         tv.setLayerPaint(if (roadsFilterOn) roadsPaint else null)
         tv.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
@@ -242,7 +256,45 @@ internal class ZeekrHudPresentation(
         const val TAG = "Zeekr-HUD"
         private const val UNCOVER_DELAY_MS = 400L
         /** Levels black point for the roads-only HUD map, of 255 (CarPlay's dark land/water sit below it). */
-        private const val ROADS_ONLY_BLACK = 60f
+        // 18.12: at 60 a faint haze of the dark map's land still showed; 72 drops it, roads stay.
+        const val FILTER_NONE = 0
+        const val FILTER_ROADS = 1
+        const val FILTER_INVERT = 2
+
+        /**
+         * A light map made dark ("smart invert"): brightness inverted, hue kept (negative, then a 180-degree hue
+         * turn about the luminance axis), so the near-white background goes black, the blue route stays blue and
+         * the grey road edges and dark labels turn light; then a low black point and stronger colour.
+         */
+        fun lightToDarkMatrix(): android.graphics.ColorMatrix {
+            val m = android.graphics.ColorMatrix(floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f,
+            ))
+            val r = 0.213f; val g = 0.715f; val b = 0.072f
+            m.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                2 * r - 1, 2 * g, 2 * b, 0f, 0f,
+                2 * r, 2 * g - 1, 2 * b, 0f, 0f,
+                2 * r, 2 * g, 2 * b - 1, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            )))
+            val k = 255f / (255f - INVERT_BLACK)
+            m.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                k, 0f, 0f, 0f, -INVERT_BLACK * k,
+                0f, k, 0f, 0f, -INVERT_BLACK * k,
+                0f, 0f, k, 0f, -INVERT_BLACK * k,
+                0f, 0f, 0f, 1f, 0f,
+            )))
+            m.postConcat(android.graphics.ColorMatrix().apply { setSaturation(ROADS_ONLY_SATURATION) })
+            return m
+        }
+        // The inverted light map's background lands near 0-25; its road edges and labels well above.
+        private const val INVERT_BLACK = 35f
+        private const val ROADS_ONLY_BLACK = 72f
+        private const val ROADS_ONLY_GAIN = 1.15f
+        private const val ROADS_ONLY_SATURATION = 1.6f
         /** Edge fade width as a share of the HUD panel width: 16 px on the 1024 px panel. */
         private const val EDGE_FADE_FRACTION = 16f / 1024f
     }

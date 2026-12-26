@@ -64,8 +64,21 @@ object CarPlayNavigationState {
     var hudNightMode: Boolean? = null
         private set
 
+    /**
+     * Only record the HUD appearance, sending nothing: for the main thread, ahead of a phone-wide setNightMode that
+     * re-sends the HUD appearance itself (a send here would be network I/O on the main thread).
+     */
+    fun noteHudNightMode(night: Boolean?) {
+        if (hudNightMode != night) hudNightNoted = true
+        hudNightMode = night
+    }
+
+    /** [noteHudNightMode] changed the value without sending it; the next [setHudNightMode] sends it. */
+    @Volatile private var hudNightNoted = false
+
     fun setHudNightMode(night: Boolean?) {
-        if (hudNightMode == night) return
+        if (hudNightMode == night && !hudNightNoted) return
+        hudNightNoted = false
         hudNightMode = night
         for (session in hudSessions) session.applyHudNightMode()
     }

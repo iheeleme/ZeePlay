@@ -72,9 +72,11 @@ class ZeekrSettingsUiTest {
             ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, card))
         val controls = children(card).filterIsInstance<Switch>().toList()
         // Media center, auto-select, playback controls, cluster map, cluster map like the stock navigation, HUD,
-        // car Bluetooth pause, dark HUD, roads-only HUD map: all on by default in the Zeekr edition.
+        // car Bluetooth pause, HUD map darkening: on by default in the Zeekr edition. Off: the experimental
+        // Bluetooth-phone microphone.
         assertEquals(9, controls.size)
-        assertTrue(controls.filterNot { it.isChecked }.map { it.contentDescription }.toString(), controls.all { it.isChecked })
+        val off = listOf(R.string.settings_zeekr_hfp_mic).map(screen::getString).sorted()
+        assertEquals(off, controls.filterNot { it.isChecked }.map { it.contentDescription.toString() }.sorted())
         val media = listOf(R.string.settings_zeekr_media, R.string.settings_zeekr_auto_select, R.string.settings_zeekr_controls)
             .map(screen::getString)
         controls.filter { it.contentDescription in media }.also { assertEquals(3, it.size) }.forEach { it.isChecked = false }
