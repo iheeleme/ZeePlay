@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * transmit stamps. The resulting offset and round-trip time steer a local monotonic clock onto
  * the phone's media-clock domain, which /feedback reports.
  */
-class NtpClock : Closeable {
+class NtpClock(private val log: (String) -> Unit = {}) : Closeable {
     private val running = AtomicBoolean(false)
     private val socketLock = Any()
     private val clockLock = Any()
@@ -36,6 +36,34 @@ class NtpClock : Closeable {
     private var pendingT1: BigInteger? = null
     private var synced = false
 
+    /** Whether a timing exchange with the phone has set the clock; before that see [source]. */
+    val isSynced: Boolean get() = synchronized(clockLock) { synced }
+
+    /**
+     * What the clock runs on. Until the timing exchange answers it is an estimate of the phone's clock, from the
+     * previous session or from the screen stream's frame times, and only without either the wall clock: the phone
+     * counts its own uptime, so an anchor in wall-clock time starts the music some 57 years ahead, and it stays
+     * silent (20-22.12: every session whose timing port never answered).
+     */
+    enum class Source(val label: String) {
+        WALL("wall clock"), PREVIOUS("previous session"), VIDEO("video frame times"), TIMING("timing port")
+    }
+    var source = Source.WALL
+        get() = synchronized(clockLock) { field }
+        private set
+
+    private var phoneId = ""
+    private var videoOffsetNs: Long? = null
+    private var videoCompared = false
+
+    // For the log only: why the timing port did not answer.
+    private var requests = 0
+    private var responses = 0
+    private var foreignResponses = 0
+    private var unmatchedResponses = 0
+    private var phoneRequests = 0
+    private var sendFailure: String? = null
+
     fun listen(): Int {
         check(!running.getAndSet(true)) { "NtpClock is already running" }
         val bound = DatagramSocket(null)
@@ -46,15 +74,80 @@ class NtpClock : Closeable {
         return bound.localPort
     }
 
-    fun start(peerAddress: InetAddress, port: Int) {
+    /** [phoneId] (the iPhone's deviceID) finds the clock a previous session with the same phone had. */
+    fun start(peerAddress: InetAddress, port: Int, phoneId: String = "") {
         require(port > 0) { "timing port must be positive" }
         peer = InetSocketAddress(peerAddress, port)
+        synchronized(clockLock) {
+            this.phoneId = phoneId
+            val now = System.nanoTime()
+            lastKnown?.takeIf { !synced && phoneId.isNotEmpty() && it.phoneId == phoneId && now - it.atNanos < KNOWN_FOR_NS }
+                ?.let { seed(it.offsetNs, Source.PREVIOUS) }
+        }
         sender = Thread(::runSender, "airplay-ntp-tx").apply { isDaemon = true; start() }
     }
 
     /** Now in the phone's synchronized clock domain, as an unsigned NTP64 value. */
     fun syncedNtp(): BigInteger = synchronized(clockLock) {
         ntpFromNanos(System.nanoTime() + clockOffsetNs)
+    }
+
+    /**
+     * A screen frame's time ([senderNanos], NTP from the header) and its arrival ([arrivalNanos], System.nanoTime).
+     * Until the timing port answers, and without a previous session's clock, the clock follows the least delayed
+     * frame. Once synced, the first frame's difference is logged, to check that both clocks are the same one.
+     */
+    fun noteVideoTime(senderNanos: Long, arrivalNanos: Long) {
+        if (senderNanos <= 0L) return
+        var line: String? = null
+        synchronized(clockLock) {
+            if (videoCompared && synced) return
+            // The timing port counts the phone's uptime from 1970 in NTP's 1900 epoch; a bare uptime gets the epoch.
+            val ntpNanos = if (senderNanos < NTP_EPOCH_OFFSET * 1_000_000_000L)
+                senderNanos + NTP_EPOCH_OFFSET * 1_000_000_000L else senderNanos
+            val offset = ntpNanos - arrivalNanos
+            if (synced || source == Source.PREVIOUS) {
+                if (!videoCompared) line = "Timing: video frame times differ from the clock (${source.label}) by " +
+                    "${(offset - clockOffsetNs) / 1_000_000L} ms"
+                videoCompared = true
+            } else {
+                val best = videoOffsetNs
+                if (best == null || offset > best) {
+                    videoOffsetNs = offset
+                    seed(offset, Source.VIDEO)
+                    if (best == null) line = "Timing: no answer yet; the clock follows the video frame times"
+                }
+            }
+        }
+        line?.let(log)
+    }
+
+    /** Sets an estimated clock. A step makes the exchange in flight and the samples taken so far meaningless. */
+    private fun seed(offsetNs: Long, from: Source) {
+        if (Math.abs(offsetNs - clockOffsetNs) > STEP_THRESHOLD_SEC * 1e9) {
+            pendingT1 = null
+            pickCount = PICK_COUNT
+            pickRtt = Double.POSITIVE_INFINITY
+            delays.fill(Double.POSITIVE_INFINITY)
+            delayIndex = 0
+        }
+        clockOffsetNs = offsetNs
+        source = from
+    }
+
+    private fun logUnanswered() {
+        val line = synchronized(clockLock) {
+            if (synced || requests !in UNANSWERED_LOGGED_AT) return
+            val family = when (val address = peer?.address) {
+                is java.net.Inet6Address -> if (address.isLinkLocalAddress) "IPv6 link-local" else "IPv6"
+                null -> "none"
+                else -> "IPv4"
+            }
+            "Timing: not synced after $requests requests: responses=$responses fromOtherAddress=$foreignResponses " +
+                "unmatched=$unmatchedResponses phoneRequests=$phoneRequests sendFailure=${sendFailure ?: "none"} " +
+                "peer=$family; clock from ${source.label}"
+        }
+        log(line)
     }
 
     override fun close() {
@@ -71,10 +164,13 @@ class NtpClock : Closeable {
         while (running.get()) {
             try {
                 sendRequest()
+                logUnanswered()
                 Thread.sleep(REQUEST_INTERVAL_MS)
             } catch (_: InterruptedException) {
                 return
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                synchronized(clockLock) { sendFailure = "${error.javaClass.simpleName} ${error.message?.take(60) ?: ""}".trim() }
+                logUnanswered()
                 try {
                     Thread.sleep(REQUEST_INTERVAL_MS)
                 } catch (_: InterruptedException) {
@@ -90,8 +186,7 @@ class NtpClock : Closeable {
         packet[0] = 0x80.toByte()
         packet[1] = PT_REQUEST.toByte()
         writeU16Be(packet, 2, 7)
-        val t1 = syncedNtp()
-        synchronized(clockLock) { pendingT1 = t1 }
+        val t1 = synchronized(clockLock) { requests++; syncedNtp().also { pendingT1 = it } }
         ntpBytes(t1).copyInto(packet, NTP_TRANSMIT_OFFSET)
         currentSocket()?.send(DatagramPacket(packet, packet.size, destination))
     }
@@ -109,15 +204,21 @@ class NtpClock : Closeable {
             val message = packet.data.copyOf(packet.length)
             val address = packet.address
             if (message.size >= NTP_PACKET_BYTES && address != null) {
-                handleMessage(message, InetSocketAddress(address, packet.port))
+                // A failed reply to one packet must not end the receiver: the clock would never sync again.
+                runCatching { handleMessage(message, InetSocketAddress(address, packet.port)) }
+                    .onFailure { log("Timing: packet not handled (${it.javaClass.simpleName})") }
             }
         }
     }
 
     private fun handleMessage(message: ByteArray, source: InetSocketAddress) {
         when (message[1].toInt() and 0xff) {
-            PT_REQUEST -> respondToRequest(message, source)
+            PT_REQUEST -> {
+                synchronized(clockLock) { phoneRequests++ }
+                respondToRequest(message, source)
+            }
             PT_RESPONSE -> if (source.address == peer?.address) handleResponse(message)
+                else synchronized(clockLock) { foreignResponses++ }
         }
     }
 
@@ -133,16 +234,26 @@ class NtpClock : Closeable {
     }
 
     private fun handleResponse(response: ByteArray) {
+        val first = synchronized(clockLock) {
+            val before = synced
+            responses++
+            applyResponse(response)
+            if (synced) lastKnown = Known(phoneId, clockOffsetNs, System.nanoTime())
+            if (!before && synced) "Timing: synced after $requests requests" else null
+        }
+        first?.let(log)
+    }
+
+    /** Under [clockLock]: a screen frame may set the clock between a request and its response. */
+    private fun applyResponse(response: ByteArray) {
         val t4 = syncedNtp()
         val t1 = readNtp(response, NTP_ORIGINATE_OFFSET)
         val t2 = readNtp(response, NTP_RECEIVE_OFFSET)
         val t3 = readNtp(response, NTP_TRANSMIT_OFFSET)
 
-        synchronized(clockLock) {
-            val pending = pendingT1
-            if (pending == null || pending != t1) return
-            pendingT1 = null
-        }
+        val pending = pendingT1
+        if (pending == null || pending != t1) { unmatchedResponses++; return }
+        pendingT1 = null
 
         val offset = t2.subtract(t1).add(t3.subtract(t4)).toDouble() * 0.5 / TWO32_DOUBLE
         val rtt = t4.subtract(t1).subtract(t3.subtract(t2)).toDouble() / TWO32_DOUBLE
@@ -159,12 +270,10 @@ class NtpClock : Closeable {
         pickCount = PICK_COUNT
         pickRtt = Double.POSITIVE_INFINITY
 
-        synchronized(clockLock) {
-            val useSample = delays.all { selectedRtt <= it }
-            delays[delayIndex] = selectedRtt
-            delayIndex = (delayIndex + 1) % DELAY_WINDOW
-            if (useSample) applyOffset(selectedOffset)
-        }
+        val useSample = delays.all { selectedRtt <= it }
+        delays[delayIndex] = selectedRtt
+        delayIndex = (delayIndex + 1) % DELAY_WINDOW
+        if (useSample) applyOffset(selectedOffset)
     }
 
     private fun applyOffset(offsetSec: Double) {
@@ -176,12 +285,25 @@ class NtpClock : Closeable {
             delayIndex = 0
             pendingT1 = null
             synced = true
+            source = Source.TIMING
         }
     }
 
     private fun currentSocket(): DatagramSocket? = synchronized(socketLock) { socket }
 
-    private companion object {
+    /** The clock of the last synced session: the phone's clock minus System.nanoTime. */
+    private class Known(val phoneId: String, val offsetNs: Long, val atNanos: Long)
+
+    internal companion object {
+        /**
+         * Reconnects within one drive kept the same offset within 0.1 s for 20 minutes (20.12). The phone's clock
+         * stops while it sleeps, so an older one is not used.
+         */
+        private const val KNOWN_FOR_NS = 10L * 60 * 1_000_000_000L
+        @Volatile private var lastKnown: Known? = null
+        internal fun forgetPrevious() { lastKnown = null }
+
+        private val UNANSWERED_LOGGED_AT = setOf(3, 10, 30, 120)
         const val PT_REQUEST = 210
         const val PT_RESPONSE = 211
         const val NTP_PACKET_BYTES = 32

@@ -1,0 +1,23 @@
+[package]
+name = "apac-jni"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "ZeePlay (experimental, Zeekr): JNI bridge to the independent APAC decoder apac-core (mapac)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# mapac's decoding core (MIT AND Apache-2.0); CAC on, BWE2 off as in mapac's own builds. The nobleKr fork's
+# feat-512-layout (0.4.0 + layouts by declared family): Atmos 5.1.2 (194), which CarPlay sends for index 66.
+apac-core = { git = "https://github.com/nobleKr/MacinDecode-APAC-Core", rev = "d5b6209b4556f106b7b4f08d3d61add8a8035eb8", features = ["cac"] }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

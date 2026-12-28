@@ -20,7 +20,6 @@ object ZeekrHudSettings {
     private const val KEY_LAYOUT_SIZE = "hud_layout_size_percent"
     private const val KEY_LAYOUT_X = "hud_layout_x_percent"
     private const val KEY_LAYOUT_Y = "hud_layout_y_percent"
-    private const val KEY_FOLLOW_THEME = "hud_follow_theme"
     private const val KEY_ROADS_ONLY = "hud_roads_only"
     private const val KEY_MODE = "hud_mode"
     private const val KEY_STOCK = "hud_stock_layout"
@@ -150,11 +149,11 @@ object ZeekrHudSettings {
         return r16(640 * pct / 100).coerceAtLeast(240) to r16(576 * pct / 100).coerceAtLeast(208)
     }
     /**
-     * The HUD map in the CarPlay appearance ZeePlay uses (its theme setting: light, dark, or automatic from the
-     * car, which turns dark in a tunnel and light again outside). Off: the HUD always dark. On by default.
+     * The HUD map darkened like the stock HUD (on by default): a dark map's background dropped to black, a light
+     * map inverted to a dark one. Off: the CarPlay map as it is, without filters. (It was "roads only"; the key
+     * is kept so the setting carries over. The separate "HUD map in the CarPlay theme" switch is gone, 19.12:
+     * the iPhone draws every screen in one appearance, and the only thing it added was a light, glaring HUD.)
      */
-    fun followTheme(c: Context): Boolean = prefs(c).getBoolean(KEY_FOLLOW_THEME, true)
-    /** Roads only on the HUD map, like the stock HUD: the dark map background dropped to black. On by default. */
     fun roadsOnly(c: Context): Boolean = prefs(c).getBoolean(KEY_ROADS_ONLY, true)
     fun setRoadsOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_ROADS_ONLY, on).apply()
 
@@ -170,5 +169,4 @@ object ZeekrHudSettings {
         prefs(c).edit().putInt(KEY_LAYOUT_X + suffix(mode), v).putBoolean(KEY_STOCK, false).apply()
     fun setLayoutYPercent(c: Context, mode: Int, v: Int) =
         prefs(c).edit().putInt(KEY_LAYOUT_Y + suffix(mode), v).putBoolean(KEY_STOCK, false).apply()
-    fun setFollowTheme(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_FOLLOW_THEME, on).apply()
 }

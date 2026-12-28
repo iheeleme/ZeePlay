@@ -27,6 +27,7 @@ Names come from the strings of Xcode's CarPlay Simulator and its CarPlaySDK; the
   | `FLUSHBUFFERED` | `{flushUntilSeq, flushUntilTS}` | drop what was sent before (track change, seek) |
 
 - **Anchor:** `{rtpTime, networkTimeSecs, networkTimeFrac, rate}`: sample `rtpTime` plays at that time on the session's timing clock. `networkTimeSecs` counts from the 1970 epoch (NTP seconds minus 2208988800) and `networkTimeFrac` is a 64-bit fraction. With NTP's 1900 seconds the iPhone sent only about 0.6 s and waited.
+  The iPhone's clock counts its own uptime, so an anchor on the car's wall clock is some 57 years ahead: the iPhone sends well under a second of music and nothing plays, while its progress bar can still move. When the timing port has not answered, `NtpClock` therefore estimates the iPhone's clock from the previous session with the same phone (up to 10 minutes old) or from the screen stream's frame times. The log lines start with "Timing:".
 - **/feedback** reports the buffered stream's position like the other audio streams.
 
 ## Lossless
@@ -45,7 +46,24 @@ The hardware results above were supplied by the original author before the revie
 
 ## Limits
 
-- Experimental and off by default; only AAC-LC is accepted.
+- Experimental and off by default; only AAC-LC is accepted, and APAC in the Zeekr edition (below).
 - It cannot help when the link is slower than the music itself. With Wi-Fi Direct on 5 GHz (5745 MHz) while the car was also joined to a home network on 5 GHz (5200 MHz), the buffered stream arrived at 49–281 kbit/s, the queue never filled and the music stuttered; the normal stream (Spotify) stuttered as well, losing packets. A 2.4 GHz Wi-Fi Direct channel fixed both. The log line "Buffered audio: queued N s, received … kbit/s" shows which case applies.
 - The anchor latency is a fixed estimate (about 400 ms), which only shifts the iPhone's progress bar slightly.
-- Spatial audio (APAC formats in the simulator's list) is not offered.
+- Spatial audio is offered only by the Zeekr edition, with its setting on.
+
+## Spatial audio (APAC, Zeekr edition, experimental)
+
+Dolby Atmos tracks reach the car as APAC (Apple Positional Audio Codec) over the same buffered stream. It needs three things:
+
+1. a build with the decoder: `-Papac=true`, see [ZEEKR-BUILD.md](ZEEKR-BUILD.md#spatial-audio-decoder-optional);
+2. **Buffered music (experimental)** on;
+3. **Spatial audio offer to the iPhone (experimental)** set to **Formats 68 (7.1.4), 67 as an index list**.
+
+Without the decoder library the offer must stay off: the iPhone still opens the stream, and neither Atmos nor ordinary tracks play. The report then says `decoder library absent (build with -Papac=true)`.
+
+What was observed between ZeePlay and an iPhone (iOS 27, Apple Music):
+
+- **Offer:** the format indices go as a list in `audioOutputFormatsExtended`. The iPhone answers in the stream SETUP with `audioFormatIndex` 66 (5.1.2), 67 (7.1) or 68 (7.1.4), or 0x17 for AAC, and with `packetFormatAPAP=true`. Once this stream is agreed, ordinary AAC tracks use it too.
+- **Framing (APAP):** a 4-byte big-endian length that counts itself; a 15-byte header with the media time (8 bytes), its timescale (4) and a sequence number (3); then a ChaCha20-Poly1305 payload. The payload is a list of tagged fields followed by the access unit. Field 18 is the decoder configuration: a `dapa` box for APAC, an MPEG-4 ES descriptor for AAC.
+- **Control:** `SETRATE` starts at `mediaTimeValue / mediaTimeScale` instead of `rtpTime`; the scale varies (48000, 6000000, 1000000000). `FLUSHBUFFERED` carries `flushUntilMediaTimeValue`.
+- **Playback:** APAC goes through `apac-core` to float PCM in 6 to 12 channels, reordered for Android; AAC goes to the platform decoder. The Zeekr 001's media bus has 12 channels (7.1.4), and the speaker order was confirmed by ear with the channel test in the Zeekr settings.

@@ -51,7 +51,7 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
             if (presentation == null) {
                 val p = ZeekrHudPresentation(activity, display, ZeekrHudSettings.roadsOnly(activity)) { s -> activity.runOnUiThread { onSurface(s) } }
                 p.setOnDismissListener { if (presentation === p) { presentation = null; onSurface(null) } }
-                runCatching { p.show(); presentation = p; lastLayout = null; p.setCovered(showing == SHOW_NONE); p.setRoadsFilter(lastNight ?: true) }
+                runCatching { p.show(); presentation = p; lastLayout = null; p.setCovered(showing == SHOW_NONE); p.setMapFilter(filterFor(lastNight ?: true)) }
                     .onFailure { Log.w(TAG, "HUD presentation failed: ${it.message}") }
             }
         }
@@ -85,13 +85,16 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
         CarPlayNavigationState.setTurnGuidance(com.shilapi.xcertplay.hud.BydNavigationOutputs.turnGuidanceNow())
         arHud.tick(CarPlayNavigationState.guiding)
         apply()
-        // Each HUD screen's own appearance: the one ZeePlay uses for CarPlay (light/dark/auto from the car), or dark.
-        val night = if (ZeekrHudSettings.followTheme(activity)) carPlayNight else true
-        CarPlayNavigationState.setHudNightMode(night)
+        // No HUD appearance of its own: on this car the iPhone applied each per-display setNightMode to every screen
+        // (19.12: the HUD's dark turned the main screen dark, the main screen's light turned the HUD light). The HUD
+        // map takes CarPlay's appearance; a light map is drawn dark here (with the HUD darkening on).
+        CarPlayNavigationState.setHudNightMode(null)
+        val night = carPlayNight
         if (night != lastNight) {
             lastNight = night
-            WheelKeyLog.note("HUD host: appearance ${if (night) "dark" else "light"}")
-            activity.runOnUiThread { presentation?.setRoadsFilter(night) }
+            val mode = filterFor(night)
+            WheelKeyLog.note("HUD host: appearance ${if (night) "dark" else "light"} filter=$mode")
+            activity.runOnUiThread { presentation?.setMapFilter(mode) }
         }
         applyLayout()
     }
@@ -163,6 +166,11 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
 
     /** The content to show now, from the mode, guidance and (auto) the distance to the manoeuvre. */
     private var lastNight: Boolean? = null
+
+    private fun filterFor(night: Boolean) = when {
+        night -> ZeekrHudPresentation.FILTER_ROADS
+        else -> ZeekrHudPresentation.FILTER_INVERT
+    }
     private var shownAtMs = 0L
     private var nightResends = 0
     private var hudAskedAtMs = 0L
@@ -300,6 +308,16 @@ class ZeekrHudHost(private val activity: Activity, private val sink: AndroidMedi
 
         /** ZeePlay's current CarPlay appearance (CarPlayHostActivity's night mode), for the HUD screens. */
         @Volatile @JvmStatic var carPlayNight: Boolean = true
+
+        /**
+         * Record the HUD screens' appearance now, before the phone-wide setNightMode goes out: that message re-sends
+         * the HUD appearance right after it, and between ticks it would otherwise re-send the old one (a flash).
+         * Called on the main thread, so it only records; sending here closed the session
+         * (NetworkOnMainThreadException, 18.12).
+         */
+        @JvmStatic fun onCarPlayNight(night: Boolean) {
+            carPlayNight = night
+        }
         private val NIGHT_RESEND_MS = longArrayOf(1_500L, 4_000L)
         private const val TAG = "Zeekr-HUD"
         private val ALL_HUD_STREAM_TYPES =

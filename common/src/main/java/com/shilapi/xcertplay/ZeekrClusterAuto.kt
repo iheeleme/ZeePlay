@@ -65,16 +65,9 @@ internal class ZeekrClusterAuto(
         if (signalTicks++ % 7 == 0) logLayoutSignals()
         val ctl = controller() ?: return
         val session = ctl.activeAirPlaySession() ?: return
-        if (!ZeekrInteractionSettings.clusterStockLayout(activity)) {
-            if (session.clusterNightMode != null) session.setClusterNightMode(null)
-        } else {
-            val night = night()
-            if (night != lastNight) {
-                lastNight = night
-                WheelKeyLog.note("Cluster: ${if (night) "night" else "day"} like the stock navigation")
-            }
-            session.setClusterNightMode(night)
-        }
+        // No cluster appearance of its own: the iPhone applied a per-display setNightMode to every screen (19.12),
+        // so a dark cluster turned the light main screen dark. The cluster takes CarPlay's appearance.
+        if (session.clusterNightMode != null) session.setClusterNightMode(null)
         announceClusterProjection()
     }
 
@@ -98,10 +91,12 @@ internal class ZeekrClusterAuto(
         }
         val grid = ZeekrInteractionSettings.clusterLayout(activity) == ZeekrInteractionSettings.CLUSTER_LAYOUT_GRID
         // Re-sent each tick (a no-op when unchanged) so a recreated cluster presentation gets it too.
-        // Soft window edges like the stock masks, for the layout shown (none with the grid or no preset).
-        // No mask of our own: the car's DIM already masks the projected map on both layouts (ours doubled it
-        // on the side and skewed the centre). The presets keep the mask numbers for reference.
-        val fade: ZeekrClusterPreset.Fade? = null
+        // Soft window edges like the stock masks. On the side layout the car's DIM masks the projected map itself
+        // (a mask of ours doubled it), so none there. In the centre layout it does not: the stock navigation paints
+        // its navi-theme mask into its own map, so ZeePlay draws that one (none with the grid or no preset).
+        // Only on a dark map: there the black edge blends into the cluster like the stock one; on a light map it
+        // looked like a shadow (18.12). The cluster follows CarPlay's appearance (all screens take the last one).
+        val fade = if (p == null || grid || !centre || next == 0 to 0 || !ZeekrHudHost.carPlayNight) null else p.centerFade
         shift(next.first, next.second, grid, p, fade)
     }
 

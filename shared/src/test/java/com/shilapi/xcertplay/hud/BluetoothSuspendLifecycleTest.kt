@@ -59,6 +59,27 @@ class BluetoothSuspendLifecycleTest {
         assertNotNull("the controller must have retired its active lease", lease.recoveryOnAppOpen())
     }
 
+    @Test fun pauseSoonRunsTheOwnersWaitingPauseOnceAndNoOthers() {
+        val journal = Journal(); var enabled: Boolean? = true
+        val commands = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        leaseField.set(null, BluetoothSuspendLease(journal, { enabled }, { commands += it; enabled = it }, { enabled == it }))
+        val owner = Any()
+        BydBluetoothSuspend.suspend(app, owner, 60_000)
+        BydBluetoothSuspend.pauseSoon(Any())
+        worker.submit {}.get(2, TimeUnit.SECONDS)
+        assertTrue(commands.isEmpty())
+        BydBluetoothSuspend.pauseSoon(owner)
+        BydBluetoothSuspend.pauseSoon(owner)
+        worker.submit {}.get(2, TimeUnit.SECONDS)
+        assertEquals(listOf(false), commands.toList())
+        BydBluetoothSuspend.resume(app, owner)
+        worker.submit {}.get(2, TimeUnit.SECONDS)
+        BydBluetoothSuspend.pauseSoon(owner)
+        worker.submit {}.get(2, TimeUnit.SECONDS)
+        assertEquals(listOf(false, true), commands.toList())
+        assertEquals(true, enabled)
+    }
+
     @Test fun realControllerCloseRestoresPersistedJournalWithoutAnInMemoryOwner() {
         val journal = Journal().apply { recorded = true }; var enabled: Boolean? = false
         val restored = CountDownLatch(1)
