@@ -604,9 +604,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     override fun onResume() {
         super.onResume()
         WheelKeyService.restoreIfNeeded(this)
-        if (BuildConfig.IS_ZEEKR) Thread({
-            if (ZeekrHotspotAutoRead.refresh(this)) runOnUiThread { if (!isDestroyed) render() }
-        }, "diplay-hotspot-auto-read").start()
+        if (BuildConfig.IS_ZEEKR && CarHotspotSettings.configWrite(this)) {
+            val missing = carHotspotDetailsMissing()
+            // On the configuration page a missing setup is read now instead of waiting for the 30 s
+            // background interval, so the car's current hotspot is adopted without another tap.
+            startCarHotspotRead(force = missing, announce = missing && page == "connection")
+        }
         // onCreate asks too, but a head unit that only sleeps keeps this screen, and the car's Bluetooth may
         // have been off when the last session ended.
         com.shilapi.xcertplay.hud.CarMusicLinkDrop.restoreIfNeeded(this)
@@ -827,6 +830,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         adbApproveButton = null
         adbSwitches.clear()
         adbStatus = null
+        carHotspotConfigStatusLabel = null
         val compact = isCompactLayout && when (page) {
             "settings" -> !SettingsLayoutPreferences.isActive(this)
             else -> true
@@ -1001,6 +1005,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         connectionSettingsReturnCategory = settingsCategory
         page = "connection"
         render()
+        if (BuildConfig.IS_ZEEKR && CarHotspotSettings.configWrite(this)) {
+            // Refresh the car's current hotspot every time the setup page opens; the saved credentials
+            // are replaced only when the car has a usable configuration.
+            startCarHotspotRead(force = true, announce = carHotspotDetailsMissing())
+        }
     }
 
     private fun settingsHeader(compact: Boolean): LinearLayout = row().apply {
@@ -3826,9 +3835,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private var carHotspotConfigStatus: Int? = null
+    private var carHotspotConfigStatusLabel: TextView? = null
     // What the import last read from the car. Saving exactly these writes nothing new to the car, so
     // it gets no overwrite warning.
     private var importedCarHotspot: CarHotspotSavedCredentials? = null
+    /** The direct read path; tests replace it to return the car's current hotspot. */
+    internal var carHotspotReader: (Context) -> CarHotspotConfigRead.Outcome = { context ->
+        CarHotspotConfigRead.readLocalOnly(context, log = { Log.i("DiPlay-Hotspot", it) })
+    }
+    /** Runs the read off the UI thread; tests replace it with an inline runner. */
+    internal var carHotspotReadStarter: (Runnable) -> Unit = { Thread(it, "diplay-hotspot-config-read").start() }
 
     // Copies the car's saved hotspot details into our settings without touching the car. When the
     // car's configuration cannot be read the write path runs instead, after a warning: it keeps the
@@ -3897,31 +3913,82 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     // Zeekr: read the car hotspot directly (platform-signed builds only). No ADB and the car is never
     // written to; when the read fails the driver enters the name and password by hand.
     private fun importCarHotspotConfigDirect() {
-        Thread({
-            val read = CarHotspotConfigRead.readLocalOnly(applicationContext, log = {
-                Log.i("DiPlay-Hotspot", it)
-                WheelKeyLog.note(it)
-            })
-            // Into the diagnostic report too (never the SSID/passphrase), so a failed read is visible there.
-            WheelKeyLog.note("car hotspot direct read: credentials=${read.credentials != null} reason=${read.reason}")
-            Log.i("DiPlay-Hotspot", "car hotspot direct read: credentials=${read.credentials != null} reason=${read.reason}")
-            val saved = read.credentials
+        startCarHotspotRead(force = true, announce = true, disableOnFailure = true)
+    }
+
+    /**
+     * Reads the car's current SoftAP configuration and saves it as DiPlay's manual hotspot details.
+     * [announce] tells the driver when the read adopts the details; on failure without
+     * [disableOnFailure] the switch and saved details stay as they are, so a hotspot that was off can
+     * be read again when the app next resumes.
+     */
+    private fun startCarHotspotRead(
+        force: Boolean,
+        announce: Boolean = false,
+        disableOnFailure: Boolean = false,
+    ) {
+        if (!BuildConfig.IS_ZEEKR || !CarHotspotSettings.configWrite(this)) return
+        val app = applicationContext
+        val reader = carHotspotReader
+        carHotspotReadStarter {
+            val result = runCatching {
+                ZeekrHotspotAutoRead.sync(context = app, force = force, reader = reader)
+            }.getOrNull()
+            if (result == null) return@carHotspotReadStarter
             runOnUiThread {
-                if (saved != null) {
-                    AirPlayPersistence.saveManualHotspotSsid(applicationContext, saved.ssid)
-                    AirPlayPersistence.saveManualHotspotPassphrase(applicationContext, saved.passphrase)
-                    AirPlayPersistence.saveManualHotspotSecurity(applicationContext, saved.security)
-                    importedCarHotspot = saved
-                    carHotspotConfigStatus = null
-                    toast(getString(R.string.settings_car_hotspot_config_imported))
-                } else {
-                    // Not platform-signed on this car, or the hotspot is off: keep manual entry.
-                    CarHotspotSettings.setConfigWrite(this, false)
-                    carHotspotConfigStatus = R.string.settings_car_hotspot_config_manual_fallback
-                }
-                render()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                applyCarHotspotReadResult(result, announce, disableOnFailure)
             }
-        }, "diplay-hotspot-config-read").start()
+        }
+    }
+
+    private fun applyCarHotspotReadResult(
+        result: ZeekrHotspotAutoRead.Result,
+        announce: Boolean,
+        disableOnFailure: Boolean,
+    ) {
+        // The switch was turned off while the read ran: keep its current state and clear any notice.
+        if (!CarHotspotSettings.configWrite(this)) {
+            setCarHotspotConfigStatus(null)
+            return
+        }
+        val saved = result.credentials
+        if (saved == null) {
+            if (disableOnFailure) {
+                // The driver asked for this read; not platform-signed or hotspot off: keep manual entry.
+                CarHotspotSettings.setConfigWrite(this, false)
+                carHotspotConfigStatus = R.string.settings_car_hotspot_config_manual_fallback
+                if (page == "connection") render()
+            } else if (page == "connection" && carHotspotDetailsMissing()) {
+                setCarHotspotConfigStatus(R.string.settings_car_hotspot_config_manual_fallback)
+            }
+            return
+        }
+        importedCarHotspot = saved
+        carHotspotConfigStatus = null
+        val adoptManual = pendingCarHotspotSetup
+        if (adoptManual) {
+            pendingCarHotspotSetup = false
+            AirPlayPersistence.saveWirelessHotspotMode(this, WirelessHotspotMode.MANUAL)
+            markReconnectNeeded()
+        }
+        val tellDriver = adoptManual || (announce && (result.changed || disableOnFailure))
+        if (tellDriver) toast(getString(R.string.settings_car_hotspot_config_imported))
+        if ((result.changed || tellDriver) && page in setOf("home", "settings", "connection", "setup")) {
+            render()
+        } else {
+            setCarHotspotConfigStatus(null)
+        }
+    }
+
+    /** Updates the notice beside the hotspot switch without rebuilding the page (e.g. read failure). */
+    private fun setCarHotspotConfigStatus(status: Int?) {
+        carHotspotConfigStatus = status
+        val label = carHotspotConfigStatusLabel ?: return
+        if (page != "connection") return
+        val text = status?.let(::getString)
+        label.text = text.orEmpty()
+        label.visibility = if (text != null) View.VISIBLE else View.GONE
     }
 
     /** True when valid manual hotspot details are already saved, without generating any. */
@@ -4409,6 +4476,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (candidate == WirelessHotspotMode.MANUAL) {
                     pendingCarHotspotSetup = true
                     render()
+                    if (BuildConfig.IS_ZEEKR && CarHotspotSettings.configWrite(this)) {
+                        startCarHotspotRead(force = true, announce = true)
+                    }
                 } else if (candidate == WirelessHotspotMode.EXISTING_WIFI) {
                     askHotspotCredentials(existingWifi = true) { ssid, password, _, interfaceName ->
                         AirPlayPersistence.saveExistingWifiCredentials(this, ssid, password)
@@ -4458,9 +4528,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                         CarHotspotSettings.setConfigWrite(this@DiPlayActivity, true)
                         importCarHotspotConfig()
                     }).rowView)
-                carHotspotConfigStatus?.let { status ->
-                    parent.addView(label(getString(status), 15, MUTED).apply { setPadding(0, dp(10), 0, 0) })
+                val statusText = carHotspotConfigStatus?.let { getString(it) }
+                carHotspotConfigStatusLabel = label(statusText.orEmpty(), 15, MUTED).apply {
+                    setPadding(0, dp(10), 0, 0)
+                    visibility = if (statusText != null) View.VISIBLE else View.GONE
                 }
+                parent.addView(carHotspotConfigStatusLabel)
             } else {
                 parent.addView(label(getString(R.string.settings_car_hotspot_config_unsupported), 15, MUTED).apply {
                     setPadding(0, dp(12), 0, 0)
@@ -7147,14 +7220,27 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         StartupPhonePicker.coveredAutomaticQuestion = false
         startupHotspotCancelled = true
         WheelKeyServiceReset.cancelPendingRestart()
-        if (wireless && pendingCarHotspotSetup) { toast(getString(R.string.save_your_hotspot_details_in_connection_setup_first)); page = "connection"; render(); return }
+        if (wireless && pendingCarHotspotSetup) {
+            page = "connection"
+            render()
+            if (BuildConfig.IS_ZEEKR && CarHotspotSettings.configWrite(this)) {
+                startCarHotspotRead(force = true, announce = true)
+            } else {
+                toast(getString(R.string.save_your_hotspot_details_in_connection_setup_first))
+            }
+            return
+        }
         if (setupError != null) { toast(setupError!!); return }
         if (wireless && AirPlayPersistence.loadWirelessHotspotMode(this) == WirelessHotspotMode.MANUAL &&
             hotspotError(storedSsid(), storedPassword()) != null) {
             pendingCarHotspotSetup = true
             page = "connection"
             render()
-            toast(getString(R.string.save_the_name_and_password_from_the_car_s_hotspot_settings))
+            if (BuildConfig.IS_ZEEKR && CarHotspotSettings.configWrite(this)) {
+                startCarHotspotRead(force = true, announce = true)
+            } else {
+                toast(getString(R.string.save_the_name_and_password_from_the_car_s_hotspot_settings))
+            }
             return
         }
         if (wireless && carHotspotOff()) { carHotspotOffDialog(); return }

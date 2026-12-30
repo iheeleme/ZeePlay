@@ -22,8 +22,9 @@ data class CarHotspotSavedCredentials(
  * Reads the car's saved hotspot configuration without touching it. Android 7.1 reads from the app:
  * getWifiApConfiguration is hidden, but its only service-side gate is ACCESS_WIFI_STATE and the
  * stored WifiConfiguration still carries the raw SSID and passphrase. Android 11+ first tries the
- * local SoftApConfiguration, as Zeekr projection does. If the firmware hides or denies that API,
- * use the shell helper with its NETWORK_SETTINGS permission. WPA3 is preserved unchanged.
+ * local SoftApConfiguration, as Zeekr projection does, then the same legacy WifiConfiguration on
+ * Android 8 to 10 or when the newer API is unavailable. If the firmware hides or denies both local
+ * APIs, use the shell helper with its NETWORK_SETTINGS permission. WPA3 is preserved unchanged.
  */
 object CarHotspotConfigRead {
     enum class Reason { UNSUPPORTED_SDK, ADB_UNAVAILABLE, UNAVAILABLE }
@@ -56,8 +57,10 @@ object CarHotspotConfigRead {
 
     /**
      * The Zeekr read path: read the car's saved hotspot directly, with no ADB fallback and no write.
-     * A platform-signed build reads [getSoftApConfiguration]; an unprivileged one simply cannot, and
-     * the caller then keeps manual entry. Android 7.1 still reads the unprivileged WifiConfiguration.
+     * A platform-signed build reads the raw IWifiManager binder first, then the public
+     * [getSoftApConfiguration] wrapper (Android 11+). An unprivileged one simply cannot, and the
+     * caller then keeps manual entry. Android 7.1 and Android 8 to 10 (or a failed newer read) still
+     * read the legacy WifiConfiguration, matching Zeekr projection's own fallback order.
      */
     fun readLocalOnly(context: Context, sdk: Int = Build.VERSION.SDK_INT, log: (String) -> Unit): Outcome {
         if (!CarHotspotConfigWrite.supported(sdk)) {
@@ -65,16 +68,32 @@ object CarHotspotConfigRead {
             return Outcome(reason = Reason.UNSUPPORTED_SDK)
         }
         if (sdk <= Build.VERSION_CODES.N_MR1) return readWithApp(context, log)
-        // The stock Zeekr receiver reads through the raw IWifiManager binder, and a platform-signed
-        // build is granted NETWORK_SETTINGS by signature, so this succeeds in-process where the public
-        // WifiManager wrapper returns null on this firmware (seen as configReadable=false). Try it first.
-        readViaBinder(log)?.let { return Outcome(it) }
-        return readModernOrFallback({
-            val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
-            WifiManager::class.java.getMethod("getSoftApConfiguration").invoke(wifi) as? SoftApConfiguration
-        }, {
-            Outcome(reason = Reason.UNAVAILABLE)
-        }, log)
+        return readLocalOutcome(
+            // The stock Zeekr receiver reads through the raw IWifiManager binder, and a platform-signed
+            // build is granted NETWORK_SETTINGS by signature, so this succeeds in-process where the public
+            // WifiManager wrapper returns null on this firmware (seen as configReadable=false). Try it first.
+            readBinder = { readViaBinder(log) },
+            readModern = {
+                val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+                WifiManager::class.java.getMethod("getSoftApConfiguration").invoke(wifi) as? SoftApConfiguration
+            },
+            readLegacy = { readWithApp(context, log) },
+            log = log,
+        )
+    }
+
+    /**
+     * Local read order shared with Zeekr projection: raw binder, public SoftApConfiguration, then the
+     * legacy WifiConfiguration. Split out so the fallback chain is testable without a platform signature.
+     */
+    internal fun readLocalOutcome(
+        readBinder: () -> CarHotspotSavedCredentials?,
+        readModern: () -> SoftApConfiguration?,
+        readLegacy: () -> Outcome,
+        log: (String) -> Unit,
+    ): Outcome {
+        readBinder()?.let { return Outcome(it) }
+        return readModernOrFallback(readModern, readLegacy, log)
     }
 
     /**

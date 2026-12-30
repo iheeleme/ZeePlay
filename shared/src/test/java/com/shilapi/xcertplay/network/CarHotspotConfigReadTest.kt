@@ -154,4 +154,66 @@ class CarHotspotConfigReadTest {
         assertNull(CarHotspotConfigRead.securityOf(9))
         assertEquals(ManualHotspotSecurity.WPA3_TRANSITION, CarHotspotConfigRead.securityOf(2))
     }
+
+    @Test fun localReadUsesTheBinderFirstAndSkipsTheOtherPaths() {
+        val expected = CarHotspotSavedCredentials("Binder-AP", "password1", ManualHotspotSecurity.WPA2)
+        val outcome = CarHotspotConfigRead.readLocalOutcome(
+            readBinder = { expected },
+            readModern = { throw AssertionError("The public read must not run after a successful binder read") },
+            readLegacy = { throw AssertionError("The legacy read must not run after a successful binder read") },
+            log = ::log,
+        )
+        assertEquals(expected, outcome.credentials)
+        assertNull(outcome.reason)
+    }
+
+    @Test fun localReadFallsBackToTheLegacyWifiConfigurationWhenTheNewerApiIsMissing() {
+        val legacy = WifiConfiguration().apply {
+            SSID = "Car-Legacy"
+            preSharedKey = "password1"
+            allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA2_PSK)
+        }
+        var modernCalls = 0
+        val outcome = CarHotspotConfigRead.readLocalOutcome(
+            readBinder = { null },
+            readModern = { modernCalls++; null },
+            readLegacy = { CarHotspotConfigRead.readApp({ legacy }, ::log) },
+            log = ::log,
+        )
+        assertEquals(1, modernCalls)
+        assertEquals(CarHotspotSavedCredentials("Car-Legacy", "password1", ManualHotspotSecurity.WPA2), outcome.credentials)
+        assertFalse(logs.any { it.contains("password1") })
+    }
+
+    @Test fun localReadFallsBackToTheLegacyWifiConfigurationWhenTheNewerApiIsDenied() {
+        val legacy = WifiConfiguration().apply {
+            SSID = "Car-Legacy"
+            allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+        }
+        var legacyCalls = 0
+        val outcome = CarHotspotConfigRead.readLocalOutcome(
+            readBinder = { null },
+            readModern = { throw SecurityException("password1") },
+            readLegacy = {
+                legacyCalls++
+                CarHotspotConfigRead.readApp({ legacy }, ::log)
+            },
+            log = ::log,
+        )
+        assertEquals(1, legacyCalls)
+        assertEquals(CarHotspotSavedCredentials("Car-Legacy", "", ManualHotspotSecurity.OPEN), outcome.credentials)
+        assertTrue(logs.any { it.contains("local read unavailable (SecurityException)") })
+        assertFalse(logs.any { it.contains("password1") })
+    }
+
+    @Test fun localReadReportsUnavailableWhenEveryLocalPathFails() {
+        val outcome = CarHotspotConfigRead.readLocalOutcome(
+            readBinder = { null },
+            readModern = { null },
+            readLegacy = { CarHotspotConfigRead.Outcome(reason = CarHotspotConfigRead.Reason.UNAVAILABLE) },
+            log = ::log,
+        )
+        assertNull(outcome.credentials)
+        assertEquals(CarHotspotConfigRead.Reason.UNAVAILABLE, outcome.reason)
+    }
 }
